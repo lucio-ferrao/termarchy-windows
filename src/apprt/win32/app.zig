@@ -3421,7 +3421,9 @@ pub const App = struct {
     }
 
     fn automaticUpdateChecksEnabled(self: *const App) bool {
-        return self.config.@"auto-update" != .off and
+        // Termarchy: the feed is the upstream Noctty's, whose releases do not fit this fork, so
+        // automatic checks run only when `auto-update` is set explicitly; unset means off.
+        return (self.config.@"auto-update" orelse .off) != .off and
             self.config.@"auto-update-channel" == .stable and
             self.ui_thread_id != 0;
     }
