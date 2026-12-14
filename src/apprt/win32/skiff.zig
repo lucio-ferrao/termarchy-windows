@@ -8,6 +8,7 @@
 //! empty value turns the column off.
 
 const std = @import("std");
+const builtin = @import("builtin");
 const win32 = @import("../win32.zig");
 const c = @import("consts.zig");
 const gdi = @import("gdi.zig");
@@ -94,8 +95,10 @@ fn skiffHost(buf: []u8) ?[]const u8 {
     return buf[0..value.len];
 }
 
-/// Whether the column is shown: a host to ask.
+/// Whether the column is shown: a host to ask. Never in the tests, whose layouts are the
+/// Noctty's and which must not start ssh.
 pub fn enabled() bool {
+    if (builtin.is_test) return false;
     var buf: [256]u8 = undefined;
     return skiffHost(&buf) != null;
 }
