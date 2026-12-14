@@ -189,7 +189,7 @@ function New-Case([string]$Name,[string[]]$Lines,[hashtable]$Files=@{},[string]$
     # `command` pins cmd.exe, so no PowerShell starts and no shell history can be written.
     @('command = cmd.exe /d /k','shell-integration = none',$single,"class = $class",'confirm-close-surface = false','auto-update = off',
       'window-position-x = 120','window-position-y = 90','window-width = 90','window-height = 26') + $Lines | Set-Content -LiteralPath $config
-    return @{ Name=$Name; Dir=$dir; Config=$config; Exe=(Join-Path $dir 'noctty.exe') }
+    return @{ Name=$Name; Dir=$dir; Config=$config; Exe=(Join-Path $dir 'termarchy.exe') }
 }
 function Spawn-Owned($case,[string]$Arguments,[int]$Show=-1,[switch]$Action) {
     # A CLI action has to come first on the command line.

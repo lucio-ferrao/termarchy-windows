@@ -870,8 +870,8 @@ test "a key's file is relative to the source root with /, and a name's control b
     try testing.expectEqualStrings("test.a\\x09b\\x0ac d\\x7f", out.written());
 
     try testing.expect(plainFileName("ghostty-test.exe"));
-    try testing.expect(!plainFileName("..\\noctty.exe"));
-    try testing.expect(!plainFileName("C:noctty.exe"));
+    try testing.expect(!plainFileName("..\\termarchy.exe"));
+    try testing.expect(!plainFileName("C:termarchy.exe"));
     try testing.expect(!plainFileName(".."));
     try testing.expect(!plainFileName(""));
     try testing.expectEqual(@as(?usize, 6), dirLength(std.unicode.utf8ToUtf16LeStringLiteral("C:\\bin\\a.exe")));

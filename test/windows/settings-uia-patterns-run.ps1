@@ -41,7 +41,7 @@
     stops the owned job after 300 seconds without an updated individual receipt.
     Real Narrator/NVDA and performance measurements remain separate obligations.
 .EXAMPLE
-    ./settings-uia-patterns-run.ps1 -Run -PortableExe C:/task/stage/noctty.exe `
+    ./settings-uia-patterns-run.ps1 -Run -PortableExe C:/task/stage/termarchy.exe `
         -ExpectedExeSha256 <verified-sha256> -OutputDirectory C:/task/set91-run-01
 .EXAMPLE
     ./settings-uia-patterns-run.ps1 -CompileOnly

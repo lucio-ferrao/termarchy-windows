@@ -26,7 +26,7 @@
 .EXAMPLE
     ./settings-generated-form-run.ps1 -CompileOnly
 .EXAMPLE
-    ./settings-generated-form-run.ps1 -PortableExe C:/task/measure-stage/noctty.exe `
+    ./settings-generated-form-run.ps1 -PortableExe C:/task/measure-stage/termarchy.exe `
         -ExpectedExeSha256 <verified-sha256> `
         -OutputDirectory C:/Users/amant/.t3/worktrees/winghostty/wt-setform-run/generated-01
 #>

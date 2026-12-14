@@ -207,7 +207,7 @@ if(-not $Driver) {
     $Bin=(Resolve-Path -LiteralPath $Bin).Path
     $Run=[IO.Path]::GetFullPath($Run)
     if(Test-Path -LiteralPath $Run){throw 'Run directory must be new.'}
-    if(-not(Test-Path -LiteralPath (Join-Path $Bin 'noctty.exe'))){throw 'Bin must contain noctty.exe.'}
+    if(-not(Test-Path -LiteralPath (Join-Path $Bin 'termarchy.exe'))){throw 'Bin must contain termarchy.exe.'}
     $before=Startup-Fingerprint
     $historyGuard=Start-WindowsHarnessHistoryGuard -Harness 'hidden-win11-app-delivery.ps1'
     if(($ExpectedStartupHash -and $before.Hash -ne $ExpectedStartupHash) -or ($ExpectedStartupModified -and $before.Modified -ne $ExpectedStartupModified)){throw 'Real startup state differs from adopted baseline; no launches performed.'}
@@ -267,7 +267,7 @@ if(-not $Driver) {
 $Bin=(Resolve-Path -LiteralPath $Bin).Path
 $Run=[IO.Path]::GetFullPath($Run)
 if(-not(Test-Path -LiteralPath (Join-Path $Bin 'noctty.portable')) -or $env:LOCALAPPDATA -ne (Join-Path $Run 'localappdata') -or $env:APPDATA -ne (Join-Path $Run 'appdata') -or -not[AppDeliverySmoke]::IsPrivateDesktop($DesktopName)){throw 'Driver isolation contract is absent.'}
-$exe=Join-Path $Bin 'noctty.exe'
+$exe=Join-Path $Bin 'termarchy.exe'
 $checks=[Collections.Generic.List[object]]::new()
 $samples=[Collections.Generic.List[object]]::new()
 $owned=[Collections.Generic.List[object]]::new()
@@ -284,7 +284,7 @@ function Launch-Owned([string[]]$Arguments){
     $number=$owned.Count+1
     $info=[AppDeliverySmoke]::Launch($exe,$Arguments,$Bin,"WinSta0\$DesktopName",[IntPtr]::Zero,(Join-Path $Run "process-$number.stdout.log"),(Join-Path $Run "process-$number.stderr.log"))
     $started=[AppDeliverySmoke]::Verify($info,$exe)
-    $owned.Add(@{Info=$info;Pid=$info.pid;StartTimeUtc=$started;Executable='noctty.exe'})
+    $owned.Add(@{Info=$info;Pid=$info.pid;StartTimeUtc=$started;Executable='termarchy.exe'})
     return $info
 }
 $runtime=$null;$hostWindow=[IntPtr]::Zero

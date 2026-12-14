@@ -10,7 +10,7 @@ exe: *std.Build.Step.Compile,
 /// The install step for the executable.
 install_step: *std.Build.Step.InstallArtifact,
 
-/// Console launcher that shells resolve before noctty.exe.
+/// Console launcher that shells resolve before termarchy.exe.
 command_exe: ?*std.Build.Step.Compile = null,
 command_install_step: ?*std.Build.Step.InstallFile = null,
 command_pdb_install_step: ?*std.Build.Step.InstallFile = null,
@@ -23,7 +23,7 @@ icon_install_step: ?*std.Build.Step.InstallFile = null,
 
 pub fn init(b: *std.Build, cfg: *const Config, deps: *const SharedDeps) !Ghostty {
     const exe: *std.Build.Step.Compile = b.addExecutable(.{
-        .name = "noctty",
+        .name = "termarchy",
         .root_module = b.createModule(.{
             .root_source_file = b.path("src/main.zig"),
             .target = cfg.target,
@@ -34,7 +34,7 @@ pub fn init(b: *std.Build, cfg: *const Config, deps: *const SharedDeps) !Ghostty
             // records a debugger unwinds with; a function without one is
             // taken for a leaf, so a minidump's stacks stop making sense at
             // the first noctty frame (#299). Measured on ReleaseFast:
-            // +132,096 bytes (0.5%) on noctty.exe.
+            // +132,096 bytes (0.5%) on termarchy.exe.
             .unwind_tables = .sync,
         }),
         // Crashes on x86_64 self-hosted on 0.15.1
@@ -60,7 +60,7 @@ pub fn init(b: *std.Build, cfg: *const Config, deps: *const SharedDeps) !Ghostty
             try addWindowsResource(b, cfg, exe);
 
             const command = b.addExecutable(.{
-                .name = "noctty-command",
+                .name = "termarchy-command",
                 .root_module = b.createModule(.{
                     .root_source_file = b.path("src/main_noctty_command.zig"),
                     .target = cfg.target,
@@ -73,12 +73,12 @@ pub fn init(b: *std.Build, cfg: *const Config, deps: *const SharedDeps) !Ghostty
             });
             command.subsystem = .console;
             command_exe = command;
-            command_install_step = b.addInstallBinFile(command.getEmittedBin(), "noctty.com");
-            // The compiled name is noctty-command, so noctty.com's CodeView
-            // record asks for noctty-command.pdb. Installing the exe alone
+            command_install_step = b.addInstallBinFile(command.getEmittedBin(), "termarchy.com");
+            // The compiled name is termarchy-command, so termarchy.com's CodeView
+            // record asks for termarchy-command.pdb. Installing the exe alone
             // would leave that PDB in the build cache.
             if (command.producesPdbFile()) {
-                command_pdb_install_step = b.addInstallBinFile(command.getEmittedPdb(), "noctty-command.pdb");
+                command_pdb_install_step = b.addInstallBinFile(command.getEmittedPdb(), "termarchy-command.pdb");
             }
             icon_install_step = b.addInstallBinFile(b.path("dist/windows/noctty.ico"), "noctty.ico");
         },

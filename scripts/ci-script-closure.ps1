@@ -601,7 +601,7 @@ function Resolve-CiScriptValue {
                 if ($named.ContainsKey('additionalchildpath')) { $parts.Add($named['additionalchildpath']) }
                 $values = @(foreach ($part in $parts) { Resolve-CiScriptValue $part $Context ($Depth + 1) })
                 $last = $values[-1]
-                # `Join-Path <anything> 'noctty.com'`: a native executable, whatever directory it is in.
+                # `Join-Path <anything> 'termarchy.com'`: a native executable, whatever directory it is in.
                 if ($last.Kind -eq 'path' -and (Test-CiScriptTargetKind $last.Value) -eq 'native') {
                     return @{ Kind = 'native'; Value = (Split-Path -Leaf $last.Value).ToLowerInvariant() }
                 }

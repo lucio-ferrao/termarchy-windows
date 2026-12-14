@@ -536,12 +536,12 @@ $framePacingRules = @(
     }
     @{
         Description = 'what runs is the run''s own copy: the executable''s path derived from the run is checked before any launch (Sol''s uncopied-build mutation on #741)'
-        Pattern = '(?s)\$copyExe = Join-Path \(\$runPrefix \+ ''copy''\) ''noctty\.exe''\s+\$exe = Join-Path \$Bin ''noctty\.exe''\s+if \(-not \[string\]::Equals\(\[IO\.Path\]::GetFullPath\(\$exe\), \$copyExe, \[StringComparison\]::OrdinalIgnoreCase\)\) \{ throw .*?if \(-not \[string\]::Equals\(\[string\]\$launched\.ExecutablePath, \$copyExe, \[StringComparison\]::OrdinalIgnoreCase\)\) \{ throw '
-        Mutation = @("`$exe = Join-Path `$Bin 'noctty.exe'", "`$exe = Join-Path `$build.Bin 'noctty.exe'")
+        Pattern = '(?s)\$copyExe = Join-Path \(\$runPrefix \+ ''copy''\) ''termarchy\.exe''\s+\$exe = Join-Path \$Bin ''termarchy\.exe''\s+if \(-not \[string\]::Equals\(\[IO\.Path\]::GetFullPath\(\$exe\), \$copyExe, \[StringComparison\]::OrdinalIgnoreCase\)\) \{ throw .*?if \(-not \[string\]::Equals\(\[string\]\$launched\.ExecutablePath, \$copyExe, \[StringComparison\]::OrdinalIgnoreCase\)\) \{ throw '
+        Mutation = @("`$exe = Join-Path `$Bin 'termarchy.exe'", "`$exe = Join-Path `$build.Bin 'termarchy.exe'")
     }
     @{
         Description = 'what runs is the run''s own copy: the launched image is read back by PID'
-        Pattern = '(?s)\$copyExe = Join-Path \(\$runPrefix \+ ''copy''\) ''noctty\.exe''.*?if \(-not \[string\]::Equals\(\[string\]\$launched\.ExecutablePath, \$copyExe, \[StringComparison\]::OrdinalIgnoreCase\)\) \{ throw '
+        Pattern = '(?s)\$copyExe = Join-Path \(\$runPrefix \+ ''copy''\) ''termarchy\.exe''.*?if \(-not \[string\]::Equals\(\[string\]\$launched\.ExecutablePath, \$copyExe, \[StringComparison\]::OrdinalIgnoreCase\)\) \{ throw '
         Mutation = @('if (-not [string]::Equals([string]$launched.ExecutablePath, $copyExe, [StringComparison]::OrdinalIgnoreCase)) { throw', 'if ($false) { throw')
     }
     @{
@@ -1462,8 +1462,8 @@ try {
 
         # The argv: the pinned list, exactly; an added shell, an -e command, a reordered pair and a missing config
         # file are refused.
-        $argv = @(Get-FramePacingExpectedArgv 'C:\c\noctty.exe' 'noctty-interactive-x' 'C:\c\config.ghostty')
-        $pinned = @('C:\c\noctty.exe', '--linux-cgroup=always', '--linux-cgroup-hard-fail=true', '--windows-job-object-kill-on-close=true', '--single-instance=false', '--class=noctty-interactive-x', '--window-save-state=never', '--clipboard-read=deny', '--clipboard-write=deny', '--config-default-files=false', '--config-file=C:\c\config.ghostty')
+        $argv = @(Get-FramePacingExpectedArgv 'C:\c\termarchy.exe' 'noctty-interactive-x' 'C:\c\config.ghostty')
+        $pinned = @('C:\c\termarchy.exe', '--linux-cgroup=always', '--linux-cgroup-hard-fail=true', '--windows-job-object-kill-on-close=true', '--single-instance=false', '--class=noctty-interactive-x', '--window-save-state=never', '--clipboard-read=deny', '--clipboard-write=deny', '--config-default-files=false', '--config-file=C:\c\config.ghostty')
         if (-not (Test-FramePacingOrdinal ($argv -join "`n") ($pinned -join "`n"))) { throw "The expected argv changed: $($argv -join ' ')" }
         if (-not (Test-WorkingSetArgv $pinned $argv)) { throw 'The argv check refused the expected list.' }
         foreach ($bad in @(@($pinned + '--command=cmd.exe'), @($pinned + @('-e', 'cmd.exe')), @($pinned[0..5] + $pinned[7] + $pinned[6] + $pinned[8..10]), @($pinned[0..9]))) {

@@ -97,7 +97,7 @@ function Get-DirectUpdateProblems([string] $Text) {
     Need MinimalEnvironmentPolicy ($node.Count -eq 1 -and (Same $node[0].Body '{ $minimal=@{} foreach($name in @(''SystemRoot'',''WINDIR'',''COMSPEC'',''PATH'',''PATHEXT'',''OS'',''SystemDrive'',''ProgramData'',''ProgramFiles'',''ProgramFiles(x86)'',''ProgramW6432'',''CommonProgramFiles'',''CommonProgramFiles(x86)'',''CommonProgramW6432'',''PROCESSOR_ARCHITECTURE'',''PROCESSOR_ARCHITEW6432'',''PROCESSOR_IDENTIFIER'',''PROCESSOR_LEVEL'',''PROCESSOR_REVISION'',''NUMBER_OF_PROCESSORS'',''COMPUTERNAME'',''USERNAME'',''USERDOMAIN'',''USERDNSDOMAIN'',''SESSIONNAME'',''USERPROFILE'',''HOMEDRIVE'',''HOMEPATH'',''HOME'',''GITHUB_ACTIONS'',''RUNNER_ENVIRONMENT'')){ foreach($key in $Parent.Keys){ if([string]::Equals([string]$key,$name,[StringComparison]::OrdinalIgnoreCase)){$minimal[$name]=[string]$Parent[$key];break} } } $minimal.LOCALAPPDATA=Join-Path $Root ''localappdata''; $minimal.APPDATA=Join-Path $Root ''appdata'' $minimal.TEMP=Join-Path $Root ''temp''; $minimal.TMP=$minimal.TEMP return $minimal }'))
     $node=@($ast.EndBlock.Statements | Where-Object {$_ -is [Management.Automation.Language.FunctionDefinitionAst] -and $_.Name -ceq 'Invoke-MinimalDriverEnvironment'})
     Need MinimalEnvironmentScope ($node.Count -eq 1 -and (Same $node[0].Body '{ # CreateProcess inherits this explicit whitelist; restore only this controller. # Never log the saved environment or its values. $parent=[Environment]::GetEnvironmentVariables(''Process'') $minimal=New-DriverEnvironment $parent $Run try{ foreach($name in @($parent.Keys)){[Environment]::SetEnvironmentVariable($name,$null,''Process'')} foreach($name in $minimal.Keys){[Environment]::SetEnvironmentVariable($name,$minimal[$name],''Process'')} & $Start }finally{ foreach($name in @([Environment]::GetEnvironmentVariables(''Process'').Keys)){[Environment]::SetEnvironmentVariable($name,$null,''Process'')} foreach($name in $parent.Keys){[Environment]::SetEnvironmentVariable($name,[string]$parent[$name],''Process'')} } }'))
-    Need PublisherVerification (Direct (Function-Statements 'Get-ReleaseCopy') '$publishers=@(foreach($name in @(''noctty.exe'',''noctty.com'')){ $binary=Join-Path $executables[0].DirectoryName $name $signature=Assert-ReleaseSignature -Path $binary -Label ''Published portable executable'' -AllowedPins @(Get-StubPublisherPins) -TrustSelfSigned $true @{File=$name;Sha256=Get-Sha $binary;SignerSpkiSha256=$signature.SpkiSha256;CryptographicallyVerified=$true} })')
+    Need PublisherVerification (Direct (Function-Statements 'Get-ReleaseCopy') '$publishers=@(foreach($name in @(''termarchy.exe'',''termarchy.com'')){ $binary=Join-Path $executables[0].DirectoryName $name $signature=Assert-ReleaseSignature -Path $binary -Label ''Published portable executable'' -AllowedPins @(Get-StubPublisherPins) -TrustSelfSigned $true @{File=$name;Sha256=Get-Sha $binary;SignerSpkiSha256=$signature.SpkiSha256;CryptographicallyVerified=$true} })')
     $releaseStatements=@(Function-Statements 'Get-ReleaseCopy')
     $returns=@($releaseStatements | Where-Object {$_ -is [Management.Automation.Language.ReturnStatementAst]})
     $publisher=@($releaseStatements | Where-Object {$_ -is [Management.Automation.Language.AssignmentStatementAst] -and $_.Left.Extent.Text -ceq '$publishers'})
@@ -193,7 +193,7 @@ function Get-DirectUpdateProblems([string] $Text) {
     $removed=Find-If $driver.Body.Statements "`$Expected -ceq 'Removed'"
     Need SourceStubCall (Direct $removed.Clauses[0].Item2.Statements "`$result.BeforeStub=Assert-SourceStub (Join-Path `$script:install 'ghostty-vt.dll')")
     $rejected=Find-If $driver.Body.Statements "`$Expected -ceq 'Rejected'"
-    Need FinalizeCall (Direct $rejected.ElseClause.Statements "Wait-Check 'target confirmed and helper finalized' { Test-FinalizedUpdate (Get-UpdateState `$script:install) `$script:states `$exe (Join-Path `$target 'noctty.exe') }")
+    Need FinalizeCall (Direct $rejected.ElseClause.Statements "Wait-Check 'target confirmed and helper finalized' { Test-FinalizedUpdate (Get-UpdateState `$script:install) `$script:states `$exe (Join-Path `$target 'termarchy.exe') }")
     $stub=Find-If $rejected.ElseClause.Statements "`$Expected -ceq 'Stub'"
     Need InstalledStubCall (Direct $stub.Clauses[0].Item2.Statements "Assert-InstalledStub `$result (Join-Path `$script:install 'ghostty-vt.dll')")
     $clipboardCalls=@($ast.FindAll({param($n) $n -is [Management.Automation.Language.CommandAst] -and $n.GetCommandName() -ceq 'Assert-ClipboardSequence' -and (OutsideFunction $n)},$true))
@@ -337,7 +337,7 @@ function Invoke-DirectUpdateVerdicts([string] $Text,[string] $Root) {
         Refuses Rollback {Add-UpdateSample @{Phase='rollback'} $states fixture}
         # A refused rollback may have appended under a mutant; use fresh positive data.
         $states=@(@{State=@{Phase='swapped'}},@{State=@{Phase='confirmed'}})
-        $exe=Join-Path $Root 'noctty.exe'; $other=Join-Path $Root 'other.exe'
+        $exe=Join-Path $Root 'termarchy.exe'; $other=Join-Path $Root 'other.exe'
         [IO.File]::WriteAllText($exe,'fixture-exe'); [IO.File]::WriteAllText($other,'different-exe')
         $clear=@{Phase=$null;StagedVersion=$null}
         if(-not (Test-FinalizedUpdate $clear $states $exe $exe)){$failures.Add('FinalizedPositive')}
@@ -360,7 +360,7 @@ function Invoke-DirectUpdateVerdicts([string] $Text,[string] $Root) {
         $good=Join-Path $Root 'good'; $missing=Join-Path $Root 'missing'; $changed=Join-Path $Root 'changed'
         foreach($directory in @($good,$missing,$changed)){
             $null=New-Item -ItemType Directory -Path $directory
-            [IO.File]::WriteAllText((Join-Path $directory 'noctty.exe'),'same-exe')
+            [IO.File]::WriteAllText((Join-Path $directory 'termarchy.exe'),'same-exe')
         }
         [IO.File]::WriteAllText((Join-Path $good 'ghostty-vt.dll'),'same-stub')
         [IO.File]::WriteAllText((Join-Path $changed 'ghostty-vt.dll'),'changed-stub')

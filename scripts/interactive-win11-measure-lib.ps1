@@ -59,8 +59,8 @@ function Get-InteractiveWin11MeasureLayout {
         # Zig 0.17 unpacks each package into the build root's `zig-pkg\` unless told otherwise, which would put files
         # in the source tree the archive does not hold (ZIG017-MEASURE-PKG-01 in docs/agents/log/test-harnesses.md).
         PkgDir = Join-Path $root 'zig-pkg'
-        Exe = Join-Path $root 'prefix\bin\noctty.exe'
-        Cli = Join-Path $root 'prefix\bin\noctty.com'
+        Exe = Join-Path $root 'prefix\bin\termarchy.exe'
+        Cli = Join-Path $root 'prefix\bin\termarchy.com'
     }
 }
 

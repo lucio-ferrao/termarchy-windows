@@ -133,7 +133,7 @@ foreach ($name in @('NOCTTY_GUI_HIDDEN_DESKTOP', 'NOCTTY_GUI_HIDDEN_EXE', 'NOCTT
 try {
     $guiCopy = Join-Path $guiScratch 'copy'
     [void](New-Item -ItemType Directory -Path $guiCopy)
-    $guiApp = Join-Path $guiCopy 'noctty.exe'; $guiCli = Join-Path $guiCopy 'noctty.com'
+    $guiApp = Join-Path $guiCopy 'termarchy.exe'; $guiCli = Join-Path $guiCopy 'termarchy.com'
     [IO.File]::WriteAllText($guiApp, 'app ' + [guid]::NewGuid()); [IO.File]::WriteAllText($guiCli, 'cli ' + [guid]::NewGuid())
     [IO.File]::WriteAllText((Join-Path $guiCopy 'noctty.portable'), '')
     $guiHashOf = { param($Path) (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant() }
@@ -283,7 +283,7 @@ public static class GuiHiddenContractLaunch {
     # An 8.3 spelling of the staged app is the same file (#740's first hosted run: TEMP is C:\Users\RUNNER~1\... there).
     $guiShortCopy = (New-Object -ComObject Scripting.FileSystemObject).GetFolder($guiCopy).ShortPath
     if ([string]::Equals($guiShortCopy, $guiCopy, [StringComparison]::OrdinalIgnoreCase)) { Write-Host 'Contracts.99-GuiHiddenLaunch short-name control: SKIPPED (this volume keeps no 8.3 names)' }
-    elseif (Get-InteractiveWin11HostedLaunchRefusal -FilePath (Join-Path $guiShortCopy 'noctty.exe') -FileOnly) { throw 'The launcher refused the staged app spelled with an 8.3 name.' }
+    elseif (Get-InteractiveWin11HostedLaunchRefusal -FilePath (Join-Path $guiShortCopy 'termarchy.exe') -FileOnly) { throw 'The launcher refused the staged app spelled with an 8.3 name.' }
 }
 finally {
     foreach ($entry in $guiSavedEnvironment.GetEnumerator()) { [Environment]::SetEnvironmentVariable($entry.Key, $entry.Value, 'Process') }
@@ -313,12 +313,12 @@ foreach ($name in @('Get-InteractiveWin11HostedPolicyConfig', 'Get-InteractiveWi
 $guiBuildFilesAssignment = @($guiRunnerAst.FindAll({ param($n) $n -is [System.Management.Automation.Language.AssignmentStatementAst] -and $n.Left.Extent.Text -ceq '$script:GuiHiddenBuildFiles' }, $true))
 if ($guiBuildFilesAssignment.Count -ne 1) { throw 'The runner must list the files it hashes once.' }
 . ([scriptblock]::Create($guiBuildFilesAssignment[0].Extent.Text))
-if (@($script:GuiHiddenBuildFiles.Name) -join ',' -cne 'noctty.exe,noctty.com,conpty.dll,OpenConsole.exe') { throw 'The runner must hash the app, the CLI and the ConPTY pair.' }
+if (@($script:GuiHiddenBuildFiles.Name) -join ',' -cne 'termarchy.exe,termarchy.com,conpty.dll,OpenConsole.exe') { throw 'The runner must hash the app, the CLI and the ConPTY pair.' }
 $guiScratch = Join-Path ([IO.Path]::GetTempPath()) ('noctty-gui-hidden-stage-' + [guid]::NewGuid().ToString('N'))
 try {
     $guiBin = Join-Path $guiScratch 'prefix\bin'
     [void](New-Item -ItemType Directory -Path $guiBin, (Join-Path $guiScratch 'prefix\share\ghostty'))
-    foreach ($file in @('noctty.exe', 'noctty.com', 'noctty.ico', 'noctty.pdb', 'conpty.dll', 'OpenConsole.exe')) { [IO.File]::WriteAllText((Join-Path $guiBin $file), "$file " + [guid]::NewGuid()) }
+    foreach ($file in @('termarchy.exe', 'termarchy.com', 'noctty.ico', 'termarchy.pdb', 'conpty.dll', 'OpenConsole.exe')) { [IO.File]::WriteAllText((Join-Path $guiBin $file), "$file " + [guid]::NewGuid()) }
     $guiBuild = [ordered]@{}
     foreach ($file in $script:GuiHiddenBuildFiles) { $guiBuild[$file.Key] = Get-GuiHiddenHash (Join-Path $guiBin $file.Name) }
     $guiGood = Join-Path $guiScratch 'good'
@@ -326,7 +326,7 @@ try {
     $guiCmd = Join-Path ([Environment]::GetFolderPath('System')) 'cmd.exe'
     $guiConfig = @([IO.File]::ReadAllLines((Join-Path $guiGood 'config.ghostty')))
     if (-not [IO.File]::Exists((Join-Path $guiGood 'noctty.portable')) -or [IO.File]::Exists((Join-Path $guiGood 'noctty.ico')) -or
-        [IO.File]::Exists((Join-Path $guiGood 'noctty.pdb')) -or -not [IO.Directory]::Exists((Join-Path $guiGood 'share\ghostty')) -or
+        [IO.File]::Exists((Join-Path $guiGood 'termarchy.pdb')) -or -not [IO.Directory]::Exists((Join-Path $guiGood 'share\ghostty')) -or
         @($guiConfig | Where-Object { [string]::Equals($_, "command = direct:$guiCmd /D", [StringComparison]::Ordinal) }).Count -ne 1 -or
         @($guiConfig | Where-Object { [string]::Equals($_, 'window-save-state = never', [StringComparison]::Ordinal) }).Count -ne 1) {
         throw 'A staged copy must carry the marker, the share tree and the policy config, and no icon or PDB.'
@@ -343,7 +343,7 @@ try {
         try { New-GuiHiddenCopy -Bin $guiBin -Copy (Join-Path $guiScratch ([guid]::NewGuid().ToString('N'))) -Build $build } catch { $threw = $true }
         if (-not $threw) { throw "Staging accepted $($bad.Name)." }
     }
-    foreach ($missing in @('noctty.com', 'OpenConsole.exe')) {
+    foreach ($missing in @('termarchy.com', 'OpenConsole.exe')) {
         $bin = Join-Path $guiScratch "bin-without-$missing\bin"
         [void](New-Item -ItemType Directory -Path $bin, (Join-Path (Split-Path -Parent $bin) 'share\ghostty'))
         Get-ChildItem -LiteralPath $guiBin -File | Where-Object { $_.Name -cne $missing } | ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $bin }
@@ -833,33 +833,33 @@ foreach ($case in @(
 
 # ---- (9) the runner's process verdict, on synthetic joiners. The leaf is pid 100; its run token is $guiVerdictToken.
 $guiVerdictToken = [guid]::NewGuid().ToString('N')
-$guiGui = @('noctty.exe', '--single-instance=false', "--class=noctty-interactive-x-$guiVerdictToken", '-e', 'cmd')
-$guiIpc = @('noctty.com', '+list-windows', "--class=noctty-automation-x-$guiVerdictToken")
-# Council Q2 on #768: the forward N7 is for. A noctty.com with no action (no `+name`) returns right after it creates
-# its noctty.exe, which gets these arguments verbatim: the run's GUI launch, which the argument rule accepts. An IPC
+$guiGui = @('termarchy.exe', '--single-instance=false', "--class=noctty-interactive-x-$guiVerdictToken", '-e', 'cmd')
+$guiIpc = @('termarchy.com', '+list-windows', "--class=noctty-automation-x-$guiVerdictToken")
+# Council Q2 on #768: the forward N7 is for. A termarchy.com with no action (no `+name`) returns right after it creates
+# its termarchy.exe, which gets these arguments verbatim: the run's GUI launch, which the argument rule accepts. An IPC
 # action such as +list-windows makes the wrapper wait for its child instead.
-$guiActionless = @('noctty.com') + @($guiGui | Select-Object -Skip 1)
+$guiActionless = @('termarchy.com') + @($guiGui | Select-Object -Skip 1)
 $guiRow = { param($Id, $Image, $Parent, $Creation, [bool] $IsCmd = $false, [bool] $Read = $false, [bool] $System = $false, [bool] $Off = $false, [bool] $OpenFailed = $false, [string[]] $Argv = $null, [bool] $InCopy = $true, [bool] $Exited = $false, [bool] $Unpinned = $false)
-    $isNoctty = $Image -ieq 'noctty.exe' -or $Image -ieq 'noctty.com'
+    $isNoctty = $Image -ieq 'termarchy.exe' -or $Image -ieq 'termarchy.com'
     [pscustomobject]@{ Pid = $Id; Image = $Image; Parent = $Parent; Creation = $Creation; IsCmd = $IsCmd; CmdRead = $Read; CmdSystem = $System; CmdImageSystem = $System
         CmdAutoRunOff = $Off; OpenFailed = $OpenFailed; Unpinned = $Unpinned; IsNoctty = $isNoctty; InCopy = ($isNoctty -and $InCopy); Argv = $(if ($isNoctty) { $Argv } else { $null })
         ExitedBeforeRead = $Exited } }
 $guiGoodRows = @(
     (& $guiRow 100 'pwsh.exe' 1 10)
-    (& $guiRow 200 'noctty.exe' 100 20 -Argv $guiGui)
+    (& $guiRow 200 'termarchy.exe' 100 20 -Argv $guiGui)
     (& $guiRow 300 'OpenConsole.exe' 200 30)
     (& $guiRow 400 'cmd.exe' 200 40 $true $true $true $true)
-    (& $guiRow 500 'noctty.com' 400 50 -Argv @('noctty', '+help'))
-    (& $guiRow 600 'noctty.com' 100 60 -Argv $guiIpc)
-    (& $guiRow 700 'noctty.exe' 600 70 -Argv $guiIpc)
-    (& $guiRow 710 'noctty.exe' 500 71 -Argv @('noctty', '+help'))
+    (& $guiRow 500 'termarchy.com' 400 50 -Argv @('noctty', '+help'))
+    (& $guiRow 600 'termarchy.com' 100 60 -Argv $guiIpc)
+    (& $guiRow 700 'termarchy.exe' 600 70 -Argv $guiIpc)
+    (& $guiRow 710 'termarchy.exe' 500 71 -Argv @('noctty', '+help'))
     (& $guiRow 450 'powershell.exe' 200 45)
-    (& $guiRow 550 'noctty.com' 450 55 -Argv @('noctty', '+version'))
-    (& $guiRow 560 'noctty.exe' 550 56 -Argv @('noctty', '+version'))
+    (& $guiRow 550 'termarchy.com' 450 55 -Argv @('noctty', '+version'))
+    (& $guiRow 560 'termarchy.exe' 550 56 -Argv @('noctty', '+version'))
 )
 $guiLauncher = @{ 200 = [long]20; 600 = [long]60 }
 $guiVerdict = { param($Rows, [int] $Total, [int] $Shells) Get-GuiHiddenProcessVerdict $Rows $guiLauncher $Total $Shells $guiVerdictToken 100 }
-if (-not (& $guiVerdict $guiGoodRows 11 1).passed) { throw 'The process verdict failed a clean leaf (a launched app, the terminal shells'' CLIs, a launched CLI, and the noctty.exe each CLI forwards).' }
+if (-not (& $guiVerdict $guiGoodRows 11 1).passed) { throw 'The process verdict failed a clean leaf (a launched app, the terminal shells'' CLIs, a launched CLI, and the termarchy.exe each CLI forwards).' }
 $guiWith = { param([object[]] $Extra) @($guiGoodRows) + @($Extra) }
 $guiReplace = { param([int] $Id, $Row) @($guiGoodRows | ForEach-Object { if ($_.Pid -eq $Id) { $Row } else { $_ } }) }
 foreach ($bad in @(
@@ -870,46 +870,46 @@ foreach ($bad in @(
         @{ Name = 'a joiner the reader never took'; Rows = $guiGoodRows; Total = 12; Shells = 1 }
         @{ Name = 'a joiner that could not be opened'; Rows = (& $guiWith @((& $guiRow 800 $null 0 0 $false $false $false $false $true))); Total = 12; Shells = 1 }
         @{ Name = 'a joiner opened and pinned whose image could not be read'; Rows = (& $guiWith @((& $guiRow 810 $null 100 81))); Total = 12; Shells = 1 }
-        @{ Name = 'a noctty the leaf started itself'; Rows = (& $guiWith @((& $guiRow 900 'noctty.exe' 100 90 -Argv $guiGui))); Total = 12; Shells = 1 }
-        @{ Name = 'a noctty with a reused launcher PID'; Rows = (& $guiReplace 200 (& $guiRow 200 'noctty.exe' 100 21 -Argv $guiGui)); Total = 11; Shells = 1 }
-        @{ Name = 'a noctty forwarded by a noctty the leaf started itself'; Rows = (& $guiWith @((& $guiRow 900 'noctty.com' 100 90 -Argv $guiIpc), (& $guiRow 910 'noctty.exe' 900 91 -Argv $guiIpc))); Total = 13; Shells = 1 }
-        @{ Name = 'a noctty whose parent PID was reused after it started'; Rows = (& $guiWith @((& $guiRow 920 'noctty.com' 400 39 -Argv @('noctty', '+help')))); Total = 12; Shells = 1 }
+        @{ Name = 'a noctty the leaf started itself'; Rows = (& $guiWith @((& $guiRow 900 'termarchy.exe' 100 90 -Argv $guiGui))); Total = 12; Shells = 1 }
+        @{ Name = 'a noctty with a reused launcher PID'; Rows = (& $guiReplace 200 (& $guiRow 200 'termarchy.exe' 100 21 -Argv $guiGui)); Total = 11; Shells = 1 }
+        @{ Name = 'a noctty forwarded by a noctty the leaf started itself'; Rows = (& $guiWith @((& $guiRow 900 'termarchy.com' 100 90 -Argv $guiIpc), (& $guiRow 910 'termarchy.exe' 900 91 -Argv $guiIpc))); Total = 13; Shells = 1 }
+        @{ Name = 'a noctty whose parent PID was reused after it started'; Rows = (& $guiWith @((& $guiRow 920 'termarchy.com' 400 39 -Argv @('noctty', '+help')))); Total = 12; Shells = 1 }
         # Opus M1 on #740: a shell the leaf itself started is not a shell inside the terminal.
-        @{ Name = 'leaf -> powershell -> noctty.exe'; Rows = (& $guiWith @((& $guiRow 1000 'powershell.exe' 100 100), (& $guiRow 1010 'noctty.exe' 1000 101 -Argv $guiGui))); Total = 13; Shells = 1 }
-        @{ Name = 'leaf -> pwsh -> noctty.exe'; Rows = (& $guiWith @((& $guiRow 1020 'pwsh.exe' 100 102), (& $guiRow 1030 'noctty.exe' 1020 103 -Argv $guiGui))); Total = 13; Shells = 1 }
-        @{ Name = 'leaf -> System32 cmd /D -> noctty.exe'; Rows = (& $guiWith @((& $guiRow 1040 'cmd.exe' 100 104 $true $true $true $true), (& $guiRow 1050 'noctty.exe' 1040 105 -Argv $guiGui))); Total = 13; Shells = 1 }
-        @{ Name = 'leaf -> powershell -> noctty.com'; Rows = (& $guiWith @((& $guiRow 1000 'powershell.exe' 100 100), (& $guiRow 1060 'noctty.com' 1000 106 -Argv @('noctty', '+help')))); Total = 13; Shells = 1 }
-        @{ Name = 'leaf -> System32 cmd /D -> noctty.com'; Rows = (& $guiWith @((& $guiRow 1040 'cmd.exe' 100 104 $true $true $true $true), (& $guiRow 1070 'noctty.com' 1040 107 -Argv @('noctty', '+help')))); Total = 13; Shells = 2 }
+        @{ Name = 'leaf -> powershell -> termarchy.exe'; Rows = (& $guiWith @((& $guiRow 1000 'powershell.exe' 100 100), (& $guiRow 1010 'termarchy.exe' 1000 101 -Argv $guiGui))); Total = 13; Shells = 1 }
+        @{ Name = 'leaf -> pwsh -> termarchy.exe'; Rows = (& $guiWith @((& $guiRow 1020 'pwsh.exe' 100 102), (& $guiRow 1030 'termarchy.exe' 1020 103 -Argv $guiGui))); Total = 13; Shells = 1 }
+        @{ Name = 'leaf -> System32 cmd /D -> termarchy.exe'; Rows = (& $guiWith @((& $guiRow 1040 'cmd.exe' 100 104 $true $true $true $true), (& $guiRow 1050 'termarchy.exe' 1040 105 -Argv $guiGui))); Total = 13; Shells = 1 }
+        @{ Name = 'leaf -> powershell -> termarchy.com'; Rows = (& $guiWith @((& $guiRow 1000 'powershell.exe' 100 100), (& $guiRow 1060 'termarchy.com' 1000 106 -Argv @('noctty', '+help')))); Total = 13; Shells = 1 }
+        @{ Name = 'leaf -> System32 cmd /D -> termarchy.com'; Rows = (& $guiWith @((& $guiRow 1040 'cmd.exe' 100 104 $true $true $true $true), (& $guiRow 1070 'termarchy.com' 1040 107 -Argv @('noctty', '+help')))); Total = 13; Shells = 2 }
         # H2 on #740: only the staged CLI may descend from a terminal shell, and only from the copy.
-        @{ Name = 'a noctty.exe straight from a terminal shell'; Rows = (& $guiWith @((& $guiRow 1080 'noctty.exe' 400 108 -Argv $guiGui))); Total = 12; Shells = 1 }
-        @{ Name = 'a terminal shell''s noctty.com outside the copy'; Rows = (& $guiReplace 500 (& $guiRow 500 'noctty.com' 400 50 -Argv @('noctty', '+help') -InCopy $false)); Total = 11; Shells = 1 }
-        @{ Name = 'a launched noctty.exe outside the copy'; Rows = (& $guiReplace 200 (& $guiRow 200 'noctty.exe' 100 20 -Argv $guiGui -InCopy $false)); Total = 11; Shells = 1 }
-        @{ Name = 'a noctty whose command line was not read'; Rows = (& $guiReplace 700 (& $guiRow 700 'noctty.exe' 600 70)); Total = 11; Shells = 1 }
+        @{ Name = 'a termarchy.exe straight from a terminal shell'; Rows = (& $guiWith @((& $guiRow 1080 'termarchy.exe' 400 108 -Argv $guiGui))); Total = 12; Shells = 1 }
+        @{ Name = 'a terminal shell''s termarchy.com outside the copy'; Rows = (& $guiReplace 500 (& $guiRow 500 'termarchy.com' 400 50 -Argv @('noctty', '+help') -InCopy $false)); Total = 11; Shells = 1 }
+        @{ Name = 'a launched termarchy.exe outside the copy'; Rows = (& $guiReplace 200 (& $guiRow 200 'termarchy.exe' 100 20 -Argv $guiGui -InCopy $false)); Total = 11; Shells = 1 }
+        @{ Name = 'a noctty whose command line was not read'; Rows = (& $guiReplace 700 (& $guiRow 700 'termarchy.exe' 600 70)); Total = 11; Shells = 1 }
         # H1 on #740: every noctty in the job keeps the argument rule.
-        @{ Name = 'a launched app with another run''s class'; Rows = (& $guiReplace 200 (& $guiRow 200 'noctty.exe' 100 20 -Argv @('noctty.exe', '--single-instance=false', '--class=noctty-interactive-x'))); Total = 11; Shells = 1 }
-        @{ Name = 'a launched app without --single-instance'; Rows = (& $guiReplace 200 (& $guiRow 200 'noctty.exe' 100 20 -Argv @('noctty.exe', "--class=noctty-interactive-x-$guiVerdictToken"))); Total = 11; Shells = 1 }
-        @{ Name = 'an IPC action without a class'; Rows = (& $guiReplace 700 (& $guiRow 700 'noctty.exe' 600 70 -Argv @('noctty.com', '+new-window'))); Total = 11; Shells = 1 }
+        @{ Name = 'a launched app with another run''s class'; Rows = (& $guiReplace 200 (& $guiRow 200 'termarchy.exe' 100 20 -Argv @('termarchy.exe', '--single-instance=false', '--class=noctty-interactive-x'))); Total = 11; Shells = 1 }
+        @{ Name = 'a launched app without --single-instance'; Rows = (& $guiReplace 200 (& $guiRow 200 'termarchy.exe' 100 20 -Argv @('termarchy.exe', "--class=noctty-interactive-x-$guiVerdictToken"))); Total = 11; Shells = 1 }
+        @{ Name = 'an IPC action without a class'; Rows = (& $guiReplace 700 (& $guiRow 700 'termarchy.exe' 600 70 -Argv @('termarchy.com', '+new-window'))); Total = 11; Shells = 1 }
         # #738's notSeenInJob: a process the launcher recorded that the job never showed read (PROBE-JOB-WATCH-OPEN-FIRST-01).
         @{ Name = 'a launcher record the job never showed'; Rows = @($guiGoodRows | Where-Object { $_.Pid -ne 600 -and $_.Pid -ne 700 }); Total = 9; Shells = 1 }
         # TD D112: a joiner that had exited before the read is counted apart, but an exited one vouches for no child,
         # matches no launcher record by another creation time, and leaves the shell rule as it was.
         @{ Name = 'a noctty forwarded by a launched CLI that had exited before its image was read'; Rows = (& $guiReplace 600 (& $guiRow 600 $null 100 60 -Exited $true)); Total = 11; Shells = 1 }
         # Council no-seat N7: a launched CLI whose image was read and that had exited before its command line was read
-        # vouches for the noctty.exe it forwarded (700) only when 700's own arguments were read, and only for its exact
+        # vouches for the termarchy.exe it forwarded (700) only when 700's own arguments were read, and only for its exact
         # child; an exited CLI the leaf started itself vouches for nothing.
-        @{ Name = 'a noctty forwarded by an exited launched CLI, its own command line unread'; Rows = (& $guiReplace 600 (& $guiRow 600 'noctty.com' 100 60 -Exited $true) | ForEach-Object { if ($_.Pid -eq 700) { & $guiRow 700 'noctty.exe' 600 70 -Exited $true } else { $_ } }); Total = 11; Shells = 1 }
-        @{ Name = 'a noctty created before the exited launched CLI that is its parent'; Rows = (& $guiReplace 600 (& $guiRow 600 'noctty.com' 100 60 -Exited $true) | ForEach-Object { if ($_.Pid -eq 700) { & $guiRow 700 'noctty.exe' 600 59 -Argv $guiActionless } else { $_ } }); Total = 11; Shells = 1; Unaccounted = 1 }
-        @{ Name = 'a noctty forwarded by an exited CLI the leaf started itself'; Rows = (& $guiWith @((& $guiRow 900 'noctty.com' 100 90 -Exited $true), (& $guiRow 910 'noctty.exe' 900 91 -Argv $guiActionless))); Total = 13; Shells = 1; Unaccounted = 2 }
+        @{ Name = 'a noctty forwarded by an exited launched CLI, its own command line unread'; Rows = (& $guiReplace 600 (& $guiRow 600 'termarchy.com' 100 60 -Exited $true) | ForEach-Object { if ($_.Pid -eq 700) { & $guiRow 700 'termarchy.exe' 600 70 -Exited $true } else { $_ } }); Total = 11; Shells = 1 }
+        @{ Name = 'a noctty created before the exited launched CLI that is its parent'; Rows = (& $guiReplace 600 (& $guiRow 600 'termarchy.com' 100 60 -Exited $true) | ForEach-Object { if ($_.Pid -eq 700) { & $guiRow 700 'termarchy.exe' 600 59 -Argv $guiActionless } else { $_ } }); Total = 11; Shells = 1; Unaccounted = 1 }
+        @{ Name = 'a noctty forwarded by an exited CLI the leaf started itself'; Rows = (& $guiWith @((& $guiRow 900 'termarchy.com' 100 90 -Exited $true), (& $guiRow 910 'termarchy.exe' 900 91 -Argv $guiActionless))); Total = 13; Shells = 1; Unaccounted = 2 }
         # Council S3 on #768 (Opus's row): the forwarder's creation guard under PID reuse. $accounted is keyed by PID, so
         # a CLI (950, created 98, exited, command line unread) whose PID an older, accounted CLI (950, created 95, from
-        # shell 400) once held looks accounted. Its noctty.exe (970, created 97) is older than it, so it may not vouch:
+        # shell 400) once held looks accounted. Its termarchy.exe (970, created 97) is older than it, so it may not vouch:
         # 2 stay unaccounted, and 1 without `$cli.Creation -gt $Row.Creation`. It changes only the count, never `passed`,
         # since two noctty rows with one PID already fail it.
-        @{ Name = 'a noctty older than an exited CLI that reuses an accounted CLI''s PID'; Rows = (& $guiWith @((& $guiRow 950 'noctty.com' 400 95 -Argv @('noctty', '+help')), (& $guiRow 970 'noctty.exe' 950 97 -Argv $guiActionless), (& $guiRow 950 'noctty.com' 400 98 -Exited $true))); Total = 14; Shells = 1; Unaccounted = 2 }
+        @{ Name = 'a noctty older than an exited CLI that reuses an accounted CLI''s PID'; Rows = (& $guiWith @((& $guiRow 950 'termarchy.com' 400 95 -Argv @('noctty', '+help')), (& $guiRow 970 'termarchy.exe' 950 97 -Argv $guiActionless), (& $guiRow 950 'termarchy.com' 400 98 -Exited $true))); Total = 14; Shells = 1; Unaccounted = 2 }
         # Council no-seat N6: a stray noctty that exits fast, its image read through class 27 after the Win32 read
         # failed, is a read noctty, and the accounting and copy rules fail it.
-        @{ Name = 'a stray noctty.exe read through class 27 after it exited'; Rows = (& $guiWith @((& $guiRow 930 'noctty.exe' 100 93 -Exited $true))); Total = 12; Shells = 1 }
-        @{ Name = 'a forwarded noctty.exe outside the copy, read through class 27 after it exited'; Rows = (& $guiReplace 700 (& $guiRow 700 'noctty.exe' 600 70 -Exited $true -InCopy $false)); Total = 11; Shells = 1 }
+        @{ Name = 'a stray termarchy.exe read through class 27 after it exited'; Rows = (& $guiWith @((& $guiRow 930 'termarchy.exe' 100 93 -Exited $true))); Total = 12; Shells = 1 }
+        @{ Name = 'a forwarded termarchy.exe outside the copy, read through class 27 after it exited'; Rows = (& $guiReplace 700 (& $guiRow 700 'termarchy.exe' 600 70 -Exited $true -InCopy $false)); Total = 11; Shells = 1 }
         @{ Name = 'a cmd that had exited before its command line was read'; Rows = (& $guiReplace 400 (& $guiRow 400 'cmd.exe' 200 40 $true $false $false $false -Exited $true)); Total = 11; Shells = 1 }
         @{ Name = 'a launcher record matched only by an exited joiner of another creation time'; Rows = @(& $guiReplace 600 (& $guiRow 600 $null 100 61 -Exited $true) | Where-Object { $_.Pid -ne 700 }); Total = 10; Shells = 1 }
     )) {
@@ -921,13 +921,13 @@ foreach ($bad in @(
         throw "The process verdict left $($verdict.nocttyUnaccounted) noctty processes unaccounted for $($bad.Name), not $($bad.Unaccounted)."
     }
 }
-# Council P5 on #768: only a noctty.com forwards. A launched noctty.exe (960, accounted by the launcher's record) that
-# exited with its command line unread does not vouch for a noctty.exe child (970) whose arguments were read and kept:
+# Council P5 on #768: only a termarchy.com forwards. A launched termarchy.exe (960, accounted by the launcher's record) that
+# exited with its command line unread does not vouch for a termarchy.exe child (970) whose arguments were read and kept:
 # that child stays unaccounted, its only failure here.
-$guiExitedApp = Get-GuiHiddenProcessVerdict (& $guiWith @((& $guiRow 960 'noctty.exe' 100 96 -Exited $true), (& $guiRow 970 'noctty.exe' 960 97 -Argv $guiIpc))) `
+$guiExitedApp = Get-GuiHiddenProcessVerdict (& $guiWith @((& $guiRow 960 'termarchy.exe' 100 96 -Exited $true), (& $guiRow 970 'termarchy.exe' 960 97 -Argv $guiIpc))) `
     @{ 200 = [long]20; 600 = [long]60; 960 = [long]96 } 13 1 $guiVerdictToken 100
 if ($guiExitedApp.passed -or $guiExitedApp.nocttyUnaccounted -ne 1 -or $guiExitedApp.nocttyArgvUnreadExited -ne 1 -or $guiExitedApp.nocttyArgumentRefused -ne 0) {
-    throw 'The process verdict let an exited noctty.exe vouch for a noctty.exe child, or failed it for another reason.'
+    throw 'The process verdict let an exited termarchy.exe vouch for a termarchy.exe child, or failed it for another reason.'
 }
 
 # ---- (9b) a joiner the reader could not read because it had already exited is counted apart and passes (TD D112;
@@ -938,11 +938,11 @@ foreach ($good in @(
         @{ Name = 'a joiner that had exited before it was opened'; Rows = (& $guiWith @((& $guiRow 800 $null 0 0 -OpenFailed $true -Exited $true))); Total = 12; Exited = 'unopenedExited'; Live = 'unopened' }
         @{ Name = 'a joiner whose PID named another process when it was opened'; Rows = (& $guiWith @((& $guiRow 805 $null 0 0 -Unpinned $true -Exited $true))); Total = 12; Exited = 'unpinnedExited'; Live = 'unpinned' }
         @{ Name = 'a joiner that had exited before its image was read'; Rows = (& $guiWith @((& $guiRow 810 $null 100 81 -Exited $true))); Total = 12; Exited = 'imageUnreadExited'; Live = 'imageUnread' }
-        @{ Name = 'a noctty that had exited before its command line was read'; Rows = (& $guiReplace 700 (& $guiRow 700 'noctty.exe' 600 70 -Exited $true)); Total = 11; Exited = 'nocttyArgvUnreadExited'; Live = 'nocttyArgvUnread' }
+        @{ Name = 'a noctty that had exited before its command line was read'; Rows = (& $guiReplace 700 (& $guiRow 700 'termarchy.exe' 600 70 -Exited $true)); Total = 11; Exited = 'nocttyArgvUnreadExited'; Live = 'nocttyArgvUnread' }
         # Council no-seat N7: a real forward keeps its child row. The launched CLI (600) exited before its command line
-        # was read; the noctty.exe it forwarded (700), its own arguments read and kept, is still accounted. The forward
+        # was read; the termarchy.exe it forwarded (700), its own arguments read and kept, is still accounted. The forward
         # is an actionless one, the kind that returns at once (council Q2 on #768).
-        @{ Name = 'a noctty forwarded by a launched CLI that had exited before its command line was read'; Rows = (& $guiReplace 600 (& $guiRow 600 'noctty.com' 100 60 -Exited $true) | ForEach-Object { if ($_.Pid -eq 700) { & $guiRow 700 'noctty.exe' 600 70 -Argv $guiActionless } else { $_ } }); Total = 11; Exited = 'nocttyArgvUnreadExited'; Live = 'nocttyUnaccounted'; Actionless = 700 }
+        @{ Name = 'a noctty forwarded by a launched CLI that had exited before its command line was read'; Rows = (& $guiReplace 600 (& $guiRow 600 'termarchy.com' 100 60 -Exited $true) | ForEach-Object { if ($_.Pid -eq 700) { & $guiRow 700 'termarchy.exe' 600 70 -Argv $guiActionless } else { $_ } }); Total = 11; Exited = 'nocttyArgvUnreadExited'; Live = 'nocttyUnaccounted'; Actionless = 700 }
         @{ Name = 'a launched CLI that had exited before its image was read'; Rows = @(& $guiReplace 600 (& $guiRow 600 $null 100 60 -Exited $true) | Where-Object { $_.Pid -ne 700 }); Total = 10; Exited = 'launcherExitedUnread'; Live = 'launcherNotSeen' }
         # Sourcery on #752: the exited rows are keyed by PID and creation time, so a later generation of the same PID
         # (creation 61) after the launcher's (60) does not hide it.
@@ -980,7 +980,7 @@ foreach ($good in @(
 foreach ($live in @(
         @{ Name = 'a live joiner that could not be opened'; Rows = (& $guiWith @((& $guiRow 800 $null 0 0 -OpenFailed $true -Exited $false))); Total = 12; Counter = 'unopened' }
         @{ Name = 'a live joiner whose image could not be read'; Rows = (& $guiWith @((& $guiRow 810 $null 100 81 -Exited $false))); Total = 12; Counter = 'imageUnread' }
-        @{ Name = 'a live noctty whose command line was not read'; Rows = (& $guiReplace 700 (& $guiRow 700 'noctty.exe' 600 70 -Exited $false)); Total = 11; Counter = 'nocttyArgvUnread' }
+        @{ Name = 'a live noctty whose command line was not read'; Rows = (& $guiReplace 700 (& $guiRow 700 'termarchy.exe' 600 70 -Exited $false)); Total = 11; Counter = 'nocttyArgvUnread' }
         # #752's Opus seat: nothing failed a verdict that counted every unpinned joiner as exited.
         @{ Name = 'a live joiner the reader unpinned'; Rows = (& $guiWith @((& $guiRow 805 $null 0 0 -Unpinned $true -Exited $false))); Total = 12; Counter = 'unpinned' }
     )) {
@@ -1424,7 +1424,7 @@ finally {
     }
     $calls = [Collections.Generic.List[object]]::new()
     function Invoke-GuiHiddenRoleSupervisor([string[]] $Arguments) { $calls.Add($Arguments) }
-    $app = [pscustomobject]@{ Pid = 200; Creation = [long]20; Parent = 100; InCopy = $true; Image = 'noctty.exe'; Exit = [uint32]3221226525 }
+    $app = [pscustomobject]@{ Pid = 200; Creation = [long]20; Parent = 100; InCopy = $true; Image = 'termarchy.exe'; Exit = [uint32]3221226525 }
     $launcher = @{ 200 = [long]20 }
     $logs = Join-Path $run 'logs'
     $manifest = Join-Path $run 'role-manifest.tsv'
@@ -2027,7 +2027,7 @@ foreach ($case in @(
         @{ Name = '& $server from the exe path, in the hosted branch'; Accept = $false; Text = "`$server = Get-InteractiveWin11ExePath -RepoRoot `$r`nif (`$env:NOCTTY_GUI_HIDDEN_DESKTOP) { & `$server --x; $guiHostedLaunch } else { Start-Process -FilePath `$server }" }
         @{ Name = '& (Get-InteractiveWin11ExePath) in the hosted branch'; Accept = $false; Text = "if (`$env:NOCTTY_GUI_HIDDEN_DESKTOP) { & (Get-InteractiveWin11ExePath -RepoRoot `$r) --x; $guiHostedLaunch } else { }" }
         @{ Name = 'the hosted exe variable called'; Accept = $false; Text = '& $env:NOCTTY_GUI_HIDDEN_EXE +version' }
-        @{ Name = 'a CLI joined to the copy''s directory'; Accept = $false; Text = "`$cli = Join-Path `$dir 'noctty.com'`n& `$cli +list-windows" }
+        @{ Name = 'a CLI joined to the copy''s directory'; Accept = $false; Text = "`$cli = Join-Path `$dir 'termarchy.com'`n& `$cli +list-windows" }
         @{ Name = 'Process.Start of the exe'; Accept = $false; Text = '$p = [System.Diagnostics.Process]::Start($exe, "--x")' }
         @{ Name = 'a ProcessStartInfo for the exe'; Accept = $false; Text = "`$psi = [Diagnostics.ProcessStartInfo]::new()`n`$psi.FileName = `$exe`n`$p = [Diagnostics.Process]::Start(`$psi)" }
         @{ Name = 'a shell that can start anything'; Accept = $false; Text = 'powershell.exe -NoProfile -Command "& $exe"' }

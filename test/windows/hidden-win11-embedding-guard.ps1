@@ -1,7 +1,7 @@
 # The one copy of the -Embedding delegation guard. Both hidden-desktop libraries
 # dot-source it (hidden-win11-lib.ps1 for the hosted-runner harnesses,
 # hidden-win11-local-lib.ps1 for the developer-machine ones), and every harness
-# that starts `noctty.exe -Embedding` calls it before it starts anything and
+# that starts `termarchy.exe -Embedding` calls it before it starts anything and
 # again right before that launch. Contracts.96 pins the function and its calls.
 #
 # The measurement AUMID does not isolate Server.register's real COM CLSID: an

@@ -6841,10 +6841,10 @@ fn cliVisualStudioProfilesArgArgs(alloc: std.mem.Allocator, argv: []const []cons
 
 test "the jump list passes on only a visual-studio-profiles argument noctty was given" {
     const alloc = std.testing.allocator;
-    try std.testing.expect((try cliVisualStudioProfilesArgArgs(alloc, &.{"noctty.exe"})) == null);
-    try std.testing.expect((try cliVisualStudioProfilesArgArgs(alloc, &.{ "noctty.exe", "--font-size=12" })) == null);
+    try std.testing.expect((try cliVisualStudioProfilesArgArgs(alloc, &.{"termarchy.exe"})) == null);
+    try std.testing.expect((try cliVisualStudioProfilesArgArgs(alloc, &.{ "termarchy.exe", "--font-size=12" })) == null);
     const last = (try cliVisualStudioProfilesArgArgs(alloc, &.{
-        "noctty.exe",
+        "termarchy.exe",
         "--visual-studio-profiles=none",
         "--visual-studio-profiles=all",
         "-e",
@@ -6855,15 +6855,15 @@ test "the jump list passes on only a visual-studio-profiles argument noctty was 
     // argv[0] is not an option, and an empty value (back to the default)
     // is passed on as written.
     try std.testing.expect((try cliVisualStudioProfilesArgArgs(alloc, &.{"--visual-studio-profiles=all"})) == null);
-    const empty = (try cliVisualStudioProfilesArgArgs(alloc, &.{ "noctty.exe", "--visual-studio-profiles=" })).?;
+    const empty = (try cliVisualStudioProfilesArgArgs(alloc, &.{ "termarchy.exe", "--visual-studio-profiles=" })).?;
     defer alloc.free(empty);
     try std.testing.expectEqualStrings("--visual-studio-profiles=", empty);
     // A value the loader rejects leaves the one before it running, so the
     // link passes that one on (or none).
-    const kept = (try cliVisualStudioProfilesArgArgs(alloc, &.{ "noctty.exe", "--visual-studio-profiles=all", "--visual-studio-profiles=latest", "--visual-studio-profiles=All" })).?;
+    const kept = (try cliVisualStudioProfilesArgArgs(alloc, &.{ "termarchy.exe", "--visual-studio-profiles=all", "--visual-studio-profiles=latest", "--visual-studio-profiles=All" })).?;
     defer alloc.free(kept);
     try std.testing.expectEqualStrings("--visual-studio-profiles=all", kept);
-    try std.testing.expect((try cliVisualStudioProfilesArgArgs(alloc, &.{ "noctty.exe", "--visual-studio-profiles=latest" })) == null);
+    try std.testing.expect((try cliVisualStudioProfilesArgArgs(alloc, &.{ "termarchy.exe", "--visual-studio-profiles=latest" })) == null);
     var cfg = try configpkg.Config.default(alloc);
     defer cfg.deinit();
     var iter: cli_args.ArgsIterator(cli_args.SliceIterator) = .{
@@ -8327,7 +8327,7 @@ test "win32 the installer restart replays only the launch's last config file and
         /// What the restarted process's argv holds after the executable,
         /// which Windows puts in front of the registered line.
         fn parse(line: [:0]const u16) ![][]u8 {
-            const full = try std.mem.concatWithSentinel(std.testing.allocator, u16, &.{ std.unicode.utf8ToUtf16LeStringLiteral("\"C:\\noctty\\noctty.exe\" "), line }, 0);
+            const full = try std.mem.concatWithSentinel(std.testing.allocator, u16, &.{ std.unicode.utf8ToUtf16LeStringLiteral("\"C:\\noctty\\termarchy.exe\" "), line }, 0);
             defer std.testing.allocator.free(full);
             var count: c_int = 0;
             const argv = CommandLineToArgvW(full.ptr, &count) orelse return error.ParseFailed;
@@ -26223,7 +26223,7 @@ test "win32 an elevated window names a file-defined user profile and passes a co
     try std.testing.expect(!elevatesBySelector(&cfg, "vs:6bb7cfd9:cmd", false));
     {
         const vs_argv = [_][:0]const u8{ "C:\\Windows\\System32\\cmd.exe", "/k", "C:\\VS\\Common7\\Tools\\VsDevCmd.bat", "-startdir=none", "-arch=x64", "-host_arch=x64" };
-        const noctty_argv = [_][]const u8{"C:\\noctty.exe"};
+        const noctty_argv = [_][]const u8{"C:\\termarchy.exe"};
         const parameters = try win32_elevation.buildRelaunchParameters(alloc, &noctty_argv, null, "C:\\work", "C:\\startup", .{ .command = .{ .command = .{ .direct = &vs_argv } } });
         defer alloc.free(parameters);
         var other = try tmp.dir.createFile(std.testing.io, "other-account.ghostty", .{});
@@ -26231,7 +26231,7 @@ test "win32 an elevated window names a file-defined user profile and passes a co
         other.close(std.testing.io);
         const other_path = try tmp.dir.realPathFileAlloc(std.testing.io, "other-account.ghostty", alloc);
         defer alloc.free(other_path);
-        const child_line = try std.fmt.allocPrint(alloc, "noctty.exe {s}", .{parameters});
+        const child_line = try std.fmt.allocPrint(alloc, "termarchy.exe {s}", .{parameters});
         defer alloc.free(child_line);
         const child_argv = try windows_shell.splitWindowsCommandLine(alloc, child_line);
         defer {
@@ -26255,7 +26255,7 @@ test "win32 an elevated window names a file-defined user profile and passes a co
     // What the elevated process is given for a detected profile and for a
     // command-line one is as before: the argv, and the variables for the
     // latter.
-    const argv = [_][]const u8{"C:\\noctty.exe"};
+    const argv = [_][]const u8{"C:\\termarchy.exe"};
     const plain = try win32_elevation.buildRelaunchParameters(alloc, &argv, null, "C:\\work", "C:\\startup", .{ .command = .{ .command = .{ .direct = &.{"pwsh.exe"} } } });
     defer alloc.free(plain);
     try std.testing.expectEqualStrings("--working-directory=C:\\work --command=direct:pwsh.exe --initial-command=", plain);

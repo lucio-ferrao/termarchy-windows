@@ -2,7 +2,7 @@
 <#
 Portable, hidden-desktop check of the shell a new terminal starts when `command`
 is unset (PKG-49): PowerShell 7 if it is on PATH, else Windows PowerShell, else
-cmd.exe, and cmd.exe in safe mode. Run with -Bin <directory holding a noctty.exe
+cmd.exe, and cmd.exe in safe mode. Run with -Bin <directory holding a termarchy.exe
 and its share folder> and -Run <new evidence directory>.
 
 Cases, each one launch of noctty with no `command` in its config:
@@ -120,7 +120,7 @@ if (-not $Driver) {
     $Run = [IO.Path]::GetFullPath($Run)
     if (Test-Path -LiteralPath $Run) { throw 'Run directory must be new.' }
     $source = (Resolve-Path -LiteralPath $Bin).Path
-    if (-not (Test-Path -LiteralPath (Join-Path $source 'noctty.exe'))) { throw "No noctty.exe in $source." }
+    if (-not (Test-Path -LiteralPath (Join-Path $source 'termarchy.exe'))) { throw "No termarchy.exe in $source." }
     $PowerShell7Directory = [IO.Path]::GetFullPath($PowerShell7Directory)
     if (-not (Test-Path -LiteralPath (Join-Path $PowerShell7Directory 'pwsh.exe') -PathType Leaf)) { throw 'PowerShell7Directory must name an installed PowerShell 7 directory.' }
     $root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path
@@ -296,7 +296,7 @@ function Launch-Case([string]$Case,[string]$Exe,[string[]]$ExtraArgs,[hashtable]
 }
 
 try {
-    $exe = Join-Path $Bin 'noctty.exe'
+    $exe = Join-Path $Bin 'termarchy.exe'
     # An explicit installed PS7 fixture wins before any inherited entry. Quoting
     # it also exercises discovery's quoted PATH handling without a second resolver.
     $withPwsh = '"{0}";{1}' -f $PowerShell7Directory,$env:PATH

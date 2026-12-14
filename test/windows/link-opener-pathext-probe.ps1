@@ -24,7 +24,7 @@ Push-Location $repoRoot
 try {
     # The callable production gate and real ShellExecute control run in a Zig
     # test on a hidden desktop. Only owned temp-folder marker commands execute.
-    # No noctty.exe is launched and no real profile is used.
+    # No termarchy.exe is launched and no real profile is used.
     $env:NOCTTY_RUN_LINK_PATHEXT_PROBE = '1'
     $env:NOCTTY_LINK_PATHEXT_PROBE_RECEIPT = $receiptPath
     $process = Start-Process -FilePath $env:ComSpec -ArgumentList @(

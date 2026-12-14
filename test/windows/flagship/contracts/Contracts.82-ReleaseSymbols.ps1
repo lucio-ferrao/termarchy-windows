@@ -34,7 +34,7 @@ Invoke-ContractTable -Contracts @(
     @{
         File = $windowsPackager82
         Content = { $windowsPackagerText82 }
-        Pattern = '(?s)\[switch\]\$RequireSymbols.*?& zig build [^\r\n]*-Doptimize=ReleaseFast -Dstrip=false [^\r\n]*.*?Get-PeCodeViewIdentity -Path \(Join-Path \$portableRoot "noctty\.exe"\).*?if \(\$RequireSymbols\) \{\s*throw "Symbols are required.*?Assert-SymbolsMatchBinaries\s*`\s*-SymbolsRoot \$symbolsRoot\s*`\s*-PayloadRoot \$portableRoot.*?CreateFromDirectory\(\s*\$symbolsRoot,\s*\$symbolsPath.*?if \(\$symbolsProduced\) \{\s*\$hashTargets \+= @\{'
+        Pattern = '(?s)\[switch\]\$RequireSymbols.*?& zig build [^\r\n]*-Doptimize=ReleaseFast -Dstrip=false [^\r\n]*.*?Get-PeCodeViewIdentity -Path \(Join-Path \$portableRoot "termarchy\.exe"\).*?if \(\$RequireSymbols\) \{\s*throw "Symbols are required.*?Assert-SymbolsMatchBinaries\s*`\s*-SymbolsRoot \$symbolsRoot\s*`\s*-PayloadRoot \$portableRoot.*?CreateFromDirectory\(\s*\$symbolsRoot,\s*\$symbolsPath.*?if \(\$symbolsProduced\) \{\s*\$hashTargets \+= @\{'
         Kind = 'Text'
         Description = 'packager keeps debug info, refuses a required-but-missing symbols zip, verifies GUID and age against the staged binaries, zips outside the portable tree and checksums it'
     }
@@ -76,9 +76,9 @@ Invoke-ContractTable -Contracts @(
     @{
         File = $ghosttyExe82
         Content = { $ghosttyExeText82 }
-        Pattern = '(?s)\.omit_frame_pointer = cfg\.omit_frame_pointer.*?\.omit_frame_pointer = cfg\.omit_frame_pointer.*?command\.producesPdbFile\(\).*?addInstallBinFile\(command\.getEmittedPdb\(\), "noctty-command\.pdb"\)'
+        Pattern = '(?s)\.omit_frame_pointer = cfg\.omit_frame_pointer.*?\.omit_frame_pointer = cfg\.omit_frame_pointer.*?command\.producesPdbFile\(\).*?addInstallBinFile\(command\.getEmittedPdb\(\), "termarchy-command\.pdb"\)'
         Kind = 'Text'
-        Description = 'noctty.exe and noctty.com keep release codegen without strip, and noctty-command.pdb is installed beside them'
+        Description = 'termarchy.exe and termarchy.com keep release codegen without strip, and termarchy-command.pdb is installed beside them'
     }
     @{
         File = $buildConfig82
@@ -127,14 +127,14 @@ Invoke-ContractTable -Contracts @(
         Content = { $mainZigText82 }
         Pattern = '(?s)pub const panic = if \(build_config\.exe_entrypoint == \.ghostty\)\s+@import\("process_shared\.zig"\)\.panic'
         Kind = 'Text'
-        Description = 'noctty.exe uses the shared release panic'
+        Description = 'termarchy.exe uses the shared release panic'
     }
     @{
         File = $mainCommandZig82
         Content = { $mainCommandZigText82 }
         Pattern = 'pub const panic = std\.debug\.no_panic;'
         Kind = 'Text'
-        Description = 'the thin noctty.com forwarder does not link a panic symbolizer'
+        Description = 'the thin termarchy.com forwarder does not link a panic symbolizer'
     }
     @{
         File = $proxyBuild82
@@ -286,30 +286,30 @@ try {
     [void][IO.Directory]::CreateDirectory($symbols)
 
     $guids = @{
-        'noctty.pdb' = [guid]'5d6c9221-c4d6-a0f5-4c4c-44205044422e'
-        'noctty-command.pdb' = [guid]'70e653e4-9f2a-4622-4c4c-44205044422e'
+        'termarchy.pdb' = [guid]'5d6c9221-c4d6-a0f5-4c4c-44205044422e'
+        'termarchy-command.pdb' = [guid]'70e653e4-9f2a-4622-4c4c-44205044422e'
     }
     # The CodeView record carries the build machine's absolute path; only the
-    # file name is looked up, so noctty.com's record is a bare file name. Its
+    # file name is looked up, so termarchy.com's record is a bare file name. Its
     # age is not 1, so the readers are seen to return the age written. (Until
     # v1.4.100 the portable ZIP's ghostty-vt.dll placeholder held both cases.)
-    New-SymbolsTestPe -Path (Join-Path $payload 'noctty.exe') -PdbPath 'D:\a\noctty\.zig-cache\o\x\noctty.pdb' -Guid $guids['noctty.pdb'] -Age 1
-    New-SymbolsTestPe -Path (Join-Path $payload 'noctty.com') -PdbPath 'noctty-command.pdb' -Guid $guids['noctty-command.pdb'] -Age 3
+    New-SymbolsTestPe -Path (Join-Path $payload 'termarchy.exe') -PdbPath 'D:\a\noctty\.zig-cache\o\x\termarchy.pdb' -Guid $guids['termarchy.pdb'] -Age 1
+    New-SymbolsTestPe -Path (Join-Path $payload 'termarchy.com') -PdbPath 'termarchy-command.pdb' -Guid $guids['termarchy-command.pdb'] -Age 3
     New-SymbolsTestPe -Path (Join-Path $payload 'noctty-terminal-handoff-proxy.dll')   # no CodeView record
     foreach ($name in $guids.Keys) {
-        New-SymbolsTestPdb -Path (Join-Path $symbols $name) -Guid $guids[$name] -Age $(if ($name -eq 'noctty-command.pdb') { 3 } else { 1 })
+        New-SymbolsTestPdb -Path (Join-Path $symbols $name) -Guid $guids[$name] -Age $(if ($name -eq 'termarchy-command.pdb') { 3 } else { 1 })
     }
 
     # Identity readers return exactly what was written.
-    $exeIdentity = Get-PeCodeViewIdentity -Path (Join-Path $payload 'noctty.exe')
-    if ($exeIdentity.Guid -ne $guids['noctty.pdb'] -or $exeIdentity.Age -ne 1 -or $exeIdentity.PdbName -cne 'noctty.pdb') {
+    $exeIdentity = Get-PeCodeViewIdentity -Path (Join-Path $payload 'termarchy.exe')
+    if ($exeIdentity.Guid -ne $guids['termarchy.pdb'] -or $exeIdentity.Age -ne 1 -or $exeIdentity.PdbName -cne 'termarchy.pdb') {
         throw 'Get-PeCodeViewIdentity must return the GUID, age and PDB file name of the RSDS record.'
     }
     if ($null -ne (Get-PeCodeViewIdentity -Path (Join-Path $payload 'noctty-terminal-handoff-proxy.dll'))) {
         throw 'Get-PeCodeViewIdentity must return $null for a PE with no CodeView record.'
     }
-    $pdbIdentity = Get-PdbIdentity -Path (Join-Path $symbols 'noctty-command.pdb')
-    if ($pdbIdentity.Guid -ne $guids['noctty-command.pdb'] -or $pdbIdentity.Age -ne 3) {
+    $pdbIdentity = Get-PdbIdentity -Path (Join-Path $symbols 'termarchy-command.pdb')
+    if ($pdbIdentity.Guid -ne $guids['termarchy-command.pdb'] -or $pdbIdentity.Age -ne 3) {
         throw 'Get-PdbIdentity must return the GUID and age of the PDB info stream.'
     }
     # A real, Authenticode-signed system DLL: the reader works on shipped binaries, not just fixtures.
@@ -321,29 +321,29 @@ try {
     # Matching symbols are accepted and reported.
     $evidence = @(Assert-SymbolsMatchBinaries -SymbolsRoot $symbols -PayloadRoot $payload -Label 'Symbols test')
     if ($evidence.Count -ne 2 -or
-        @($evidence | Where-Object { $_.Binary -ceq 'noctty.com' -and $_.Pdb -ceq 'noctty-command.pdb' }).Count -ne 1) {
-        throw 'Matching symbols must be reported per binary, with noctty.com mapped to noctty-command.pdb.'
+        @($evidence | Where-Object { $_.Binary -ceq 'termarchy.com' -and $_.Pdb -ceq 'termarchy-command.pdb' }).Count -ne 1) {
+        throw 'Matching symbols must be reported per binary, with termarchy.com mapped to termarchy-command.pdb.'
     }
 
     # Anything that is not a match is rejected.
-    Assert-SymbolsCheckRejects -Label 'GUID mismatch' -Pattern 'does not match noctty\.exe' -Check {
+    Assert-SymbolsCheckRejects -Label 'GUID mismatch' -Pattern 'does not match termarchy\.exe' -Check {
         $other = Join-Path $symbolsProbeRoot 'other-guid'
         [void][IO.Directory]::CreateDirectory($other)
         foreach ($file in Get-ChildItem -LiteralPath $symbols) { Copy-Item -LiteralPath $file.FullName -Destination $other }
-        New-SymbolsTestPdb -Path (Join-Path $other 'noctty.pdb') -Guid ([guid]'00000000-0000-0000-0000-000000000001') -Age 1
+        New-SymbolsTestPdb -Path (Join-Path $other 'termarchy.pdb') -Guid ([guid]'00000000-0000-0000-0000-000000000001') -Age 1
         Assert-SymbolsMatchBinaries -SymbolsRoot $other -PayloadRoot $payload -Label 'Symbols test'
     }
-    Assert-SymbolsCheckRejects -Label 'age mismatch' -Pattern 'does not match noctty\.com' -Check {
+    Assert-SymbolsCheckRejects -Label 'age mismatch' -Pattern 'does not match termarchy\.com' -Check {
         $other = Join-Path $symbolsProbeRoot 'other-age'
         [void][IO.Directory]::CreateDirectory($other)
         foreach ($file in Get-ChildItem -LiteralPath $symbols) { Copy-Item -LiteralPath $file.FullName -Destination $other }
-        New-SymbolsTestPdb -Path (Join-Path $other 'noctty-command.pdb') -Guid $guids['noctty-command.pdb'] -Age 2
+        New-SymbolsTestPdb -Path (Join-Path $other 'termarchy-command.pdb') -Guid $guids['termarchy-command.pdb'] -Age 2
         Assert-SymbolsMatchBinaries -SymbolsRoot $other -PayloadRoot $payload -Label 'Symbols test'
     }
-    Assert-SymbolsCheckRejects -Label 'missing PDB' -Pattern 'has no noctty-command\.pdb' -Check {
+    Assert-SymbolsCheckRejects -Label 'missing PDB' -Pattern 'has no termarchy-command\.pdb' -Check {
         $other = Join-Path $symbolsProbeRoot 'missing'
         [void][IO.Directory]::CreateDirectory($other)
-        foreach ($file in Get-ChildItem -LiteralPath $symbols | Where-Object { $_.Name -cne 'noctty-command.pdb' }) {
+        foreach ($file in Get-ChildItem -LiteralPath $symbols | Where-Object { $_.Name -cne 'termarchy-command.pdb' }) {
             Copy-Item -LiteralPath $file.FullName -Destination $other
         }
         Assert-SymbolsMatchBinaries -SymbolsRoot $other -PayloadRoot $payload -Label 'Symbols test'
@@ -355,11 +355,11 @@ try {
         New-SymbolsTestPdb -Path (Join-Path $other 'stray.pdb') -Guid ([guid]::NewGuid()) -Age 1
         Assert-SymbolsMatchBinaries -SymbolsRoot $other -PayloadRoot $payload -Label 'Symbols test'
     }
-    Assert-SymbolsCheckRejects -Label 'stripped noctty.exe' -Pattern 'noctty\.exe carries no CodeView record' -Check {
+    Assert-SymbolsCheckRejects -Label 'stripped termarchy.exe' -Pattern 'termarchy\.exe carries no CodeView record' -Check {
         $other = Join-Path $symbolsProbeRoot 'stripped'
         [void][IO.Directory]::CreateDirectory($other)
         Copy-Item -LiteralPath $payload -Destination $other -Recurse
-        New-SymbolsTestPe -Path (Join-Path $other 'noctty\noctty.exe')
+        New-SymbolsTestPe -Path (Join-Path $other 'noctty\termarchy.exe')
         Assert-SymbolsMatchBinaries -SymbolsRoot $symbols -PayloadRoot (Join-Path $other 'noctty') -Label 'Symbols test'
     }
     Assert-SymbolsCheckRejects -Label 'PDB that is not an MSF container' -Pattern 'Not an MSF 7\.00 PDB' -Check {
@@ -371,7 +371,7 @@ try {
         $other = Join-Path $symbolsProbeRoot 'odd-name'
         [void][IO.Directory]::CreateDirectory($other)
         Copy-Item -LiteralPath $payload -Destination $other -Recurse
-        New-SymbolsTestPe -Path (Join-Path $other 'noctty\noctty.exe') -PdbPath 'dir\evil name$.pdb' -Guid ([guid]::NewGuid())
+        New-SymbolsTestPe -Path (Join-Path $other 'noctty\termarchy.exe') -PdbPath 'dir\evil name$.pdb' -Guid ([guid]::NewGuid())
         Assert-SymbolsMatchBinaries -SymbolsRoot $symbols -PayloadRoot (Join-Path $other 'noctty') -Label 'Symbols test'
     }
 

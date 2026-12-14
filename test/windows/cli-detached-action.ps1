@@ -18,7 +18,7 @@ if ($TimeoutSeconds -le 0) {
 }
 
 $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-$exePath = if ($ExePath) { $ExePath } else { Join-Path $repoRoot 'zig-out\bin\noctty.exe' }
+$exePath = if ($ExePath) { $ExePath } else { Join-Path $repoRoot 'zig-out\bin\termarchy.exe' }
 $expectedTitle = 'noctty CLI action failed'
 . (Join-Path $repoRoot 'scripts\interactive-win11-lib.ps1')
 

@@ -317,7 +317,7 @@ function Start-Case([string]$Name,[string[]]$Config,[int]$HostCount=2,[switch]$E
     $cfg=Join-Path $dir 'case.ghostty'
     (@('command = cmd.exe /d /k','single-instance = false','window-save-state = always',
        'copy-on-select = false','clipboard-read = deny','clipboard-write = deny') + $Config) | Set-Content -LiteralPath $cfg
-    $exe=Join-Path $dir 'noctty.exe'
+    $exe=Join-Path $dir 'termarchy.exe'
     $line='"{0}" --config-file="{1}" --single-instance=false --class={2}' -f $exe,$cfg,$runClass
     if($Embedding) { $line+=' -Embedding' }
     $pi=[HiddenLocal]::Spawn($exe,$line,$dir,"WinSta0\$DesktopName")
@@ -562,7 +562,7 @@ foreach($name in $selected) {
                 [void](Wait-Until { -not @(Running-Hosts $r.Rm.ConsoleHosts).Count } 5)
                 $r.HostsLeft=@(Running-Hosts $r.Rm.ConsoleHosts | ForEach-Object { $_.Pid })
                 $registered=@($r.Rm.Registered)
-                Check "${name}: Setup's set includes noctty.exe" ($registered -contains 'noctty.exe') 'noctty.exe' ($registered -join ',')
+                Check "${name}: Setup's set includes termarchy.exe" ($registered -contains 'termarchy.exe') 'termarchy.exe' ($registered -join ',')
                 Check "${name}: Restart Manager lists only noctty" (@($r.Rm.Listed).Count -eq 1) 1 (@($r.Rm.Listed | ForEach-Object { "$($_.Pid)/type $($_.Type)" }) -join ',')
                 Check "${name}: RmShutdown succeeds" ($r.Rm.Result -eq 0) 0 "$($r.Rm.Result) in $($r.Rm.Ms) ms"
                 Check "${name}: noctty exits 0" ($exited -and $r.ExitCode -eq 0) 'exit 0' $(if($exited){$r.ExitCode}else{'running'})
@@ -759,7 +759,7 @@ foreach($name in $selected) {
 
                 # A second instance of the same copy: the session lock is held,
                 # so it is not the owner and opens a window of its own.
-                $exe=Join-Path $case.Dir 'noctty.exe'
+                $exe=Join-Path $case.Dir 'termarchy.exe'
                 $cfg=Join-Path $case.Dir 'case.ghostty'
                 $pi=[HiddenLocal]::Spawn($exe,('"{0}" --config-file="{1}" --single-instance=false --class={2}' -f $exe,$cfg,$runClass),$case.Dir,"WinSta0\$DesktopName")
                 try { $second=[Diagnostics.Process]::GetProcessById($pi.pid); [void]$second.Handle }

@@ -24,7 +24,7 @@ $env:NOCTTY_INTERACTIVE_MEASURE_AUMID = '1'
 $env:XDG_CONFIG_HOME = $env:XDG_STATE_HOME = $env:XDG_CACHE_HOME = $env:LOCALAPPDATA
 $env:HOME = $env:USERPROFILE = $Run
 $cmd = Join-Path ([Environment]::SystemDirectory) 'cmd.exe'
-$exe = Join-Path $Bin 'noctty.exe'
+$exe = Join-Path $Bin 'termarchy.exe'
 @(
     "command = direct:$cmd /D", "working-directory = $Run", 'shell-integration = none',
     'clipboard-read = deny', 'clipboard-write = deny', 'copy-on-select = false',

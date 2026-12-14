@@ -60,7 +60,7 @@ Contents
 1. Dear ImGui 1.92.5 (docking branch)
 ===============================================================================
 
-In:      noctty.exe (the terminal inspector)
+In:      termarchy.exe (the terminal inspector)
 License: MIT
 Project: https://github.com/ocornut/imgui
 Text:    LICENSE.txt from the Dear ImGui v1.92.5-docking source
@@ -91,7 +91,7 @@ SOFTWARE.
 2. Dear Bindings 0.17
 ===============================================================================
 
-In:      noctty.exe (the C wrapper it generated for Dear ImGui, dcimgui)
+In:      termarchy.exe (the C wrapper it generated for Dear ImGui, dcimgui)
 License: MIT
 Project: https://github.com/dearimgui/dear_bindings
 Text:    LICENSE.txt from the Dear Bindings v0.17 source
@@ -122,7 +122,7 @@ SOFTWARE.
 3. Foot
 ===============================================================================
 
-In:      noctty.exe: its legacy function-key table
+In:      termarchy.exe: its legacy function-key table
          (src/input/function_keys.zig) is mostly based on Foot's keymap.h,
          and its kitty keyboard protocol table (src/input/kitty.zig) is
          ported from Foot's kitty-keymap.h
@@ -156,7 +156,7 @@ SOFTWARE.
 4. FreeType 2.13.2
 ===============================================================================
 
-In:      noctty.exe
+In:      termarchy.exe
 License: FTL (FreeType offers FTL or GPL-2.0-or-later; noctty uses the FTL).
          The BDF and PCF drivers are under the MIT-style licenses below.
 Project: https://freetype.org
@@ -474,7 +474,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 5. glad 2.0.8 (generated OpenGL loader)
 ===============================================================================
 
-In:      noctty.exe
+In:      termarchy.exe
 License: (WTFPL OR CC0-1.0) AND Apache-2.0. noctty uses the loader under
          CC0-1.0; the Apache-2.0 part covers the Khronos OpenGL API Registry
          it is generated from, and its text is in the SPIRV-Cross entry.
@@ -508,7 +508,7 @@ Text:    the license header of include/KHR/khrplatform.h in noctty's copy
 6. glslang 14.2.0
 ===============================================================================
 
-In:      noctty.exe (custom shader compilation)
+In:      termarchy.exe (custom shader compilation)
 License: BSD-3-Clause AND BSD-2-Clause AND MIT AND Apache-2.0 AND
          GPL-3.0-or-later WITH Bison-exception-2.2 (the generated parser),
          as set out below
@@ -1536,7 +1536,7 @@ NVIDIA HAS BEEN ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 7. HarfBuzz 11.0.0
 ===============================================================================
 
-In:      noctty.exe
+In:      termarchy.exe
 License: MIT ("Old MIT"). The Universal Shaping Engine tables HarfBuzz
          generates from Microsoft's data (src/ms-use) are under the MIT
          license in src/ms-use/COPYING.
@@ -1620,7 +1620,7 @@ src/ms-use/COPYING
 8. Highway 1.2.0
 ===============================================================================
 
-In:      noctty.exe
+In:      termarchy.exe
 License: Apache-2.0 OR BSD-3-Clause. Several of the Highway headers noctty
          compiles name only Apache-2.0, so both texts are given.
 Project: https://github.com/google/highway
@@ -1867,7 +1867,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 9. libpng 1.6.43
 ===============================================================================
 
-In:      noctty.exe
+In:      termarchy.exe
 License: libpng-2.0
 Project: http://www.libpng.org/pub/png/libpng.html
 Text:    LICENSE from the libpng 1.6.43 source
@@ -2011,7 +2011,7 @@ be appreciated.
 10. libxev
 ===============================================================================
 
-In:      noctty.exe
+In:      termarchy.exe
 License: MIT
 Project: https://github.com/mitchellh/libxev
 Text:    LICENSE from the libxev source (commit 819ffa180ca2)
@@ -2042,7 +2042,7 @@ SOFTWARE.
 11. ncurses terminfo capability names
 ===============================================================================
 
-In:      noctty.exe: the capability names of the compiled terminfo format
+In:      termarchy.exe: the capability names of the compiled terminfo format
          (src/terminfo/caps.zig), which it uses to install its terminfo, are
          copied from ncurses' include/Caps (revision 1.48)
 License: MIT-style (X11), as below
@@ -2083,7 +2083,7 @@ Text:    the notice at the top of include/Caps revision 1.48, from ncurses 6.4
 12. Oniguruma 6.9.9
 ===============================================================================
 
-In:      noctty.exe
+In:      termarchy.exe
 License: BSD-2-Clause
 Project: https://github.com/kkos/oniguruma
 Text:    COPYING from the Oniguruma 6.9.9 source, and copyright notices
@@ -2169,7 +2169,7 @@ All rights reserved.
 13. simdutf 9.0.0
 ===============================================================================
 
-In:      noctty.exe
+In:      termarchy.exe
 License: Apache-2.0 OR MIT. simdutf credits some of its code to Google
          Fuchsia under Apache-2.0, so both texts are given. Its CPU feature
          detection comes from PyTorch, under the BSD-3-Clause notice below.
@@ -2455,7 +2455,7 @@ POSSIBILITY OF SUCH DAMAGE.
 14. SPIRV-Cross
 ===============================================================================
 
-In:      noctty.exe (custom shader translation)
+In:      termarchy.exe (custom shader translation)
 License: Apache-2.0 OR MIT for SPIRV-Cross's own sources; noctty uses
          Apache-2.0. spirv.hpp is under the Khronos license below.
 Project: https://github.com/KhronosGroup/SPIRV-Cross
@@ -2701,7 +2701,7 @@ IN THE MATERIALS.
 15. stb
 ===============================================================================
 
-In:      noctty.exe: stb_image and stb_image_resize, and the imstb_rectpack and
+In:      termarchy.exe: stb_image and stb_image_resize, and the imstb_rectpack and
          imstb_textedit copies inside Dear ImGui
 License: MIT OR Unlicense (public domain), as below
 Project: https://github.com/nothings/stb
@@ -2751,7 +2751,7 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 16. UTF-8 decoder by Bjoern Hoehrmann
 ===============================================================================
 
-In:      noctty.exe (its UTF-8 decoder, src/terminal/UTF8Decoder.zig, is based
+In:      termarchy.exe (its UTF-8 decoder, src/terminal/UTF8Decoder.zig, is based
          on this one)
 License: MIT
 Project: https://bjoern.hoehrmann.de/utf-8/decoder/dfa/
@@ -2772,7 +2772,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 17. uucode 0.2.0
 ===============================================================================
 
-In:      noctty.exe
+In:      termarchy.exe
 License: MIT
 Project: https://github.com/jacobsandlund/uucode
 Text:    LICENSE.md from uucode 0.2.0 (commit ea6214973940)
@@ -2812,7 +2812,7 @@ See [./licenses](./licenses) for licenses of code being used in the repo:
 18. Unicode Character Database
 ===============================================================================
 
-In:      noctty.exe (uucode 0.2.0 generates character tables from Unicode
+In:      termarchy.exe (uucode 0.2.0 generates character tables from Unicode
          18.0.0, HarfBuzz 11.0.0 carries tables from Unicode 16.0.0, and
          Oniguruma 6.9.9 carries tables from Unicode 15.1.0)
          and OpenConsole.exe (ConPTY's console host carries character width
@@ -2873,7 +2873,7 @@ authorization of the copyright holder.
 19. Wuffs 0.4
 ===============================================================================
 
-In:      noctty.exe (image decoding, Kitty zlib decompression, and
+In:      termarchy.exe (image decoding, Kitty zlib decompression, and
          portable-update ZIP decompression)
 License: Apache-2.0 OR MIT; noctty uses MIT
 Project: https://github.com/google/wuffs
@@ -2909,7 +2909,7 @@ DEALINGS IN THE SOFTWARE.
 20. X Window System color names (rgb.txt)
 ===============================================================================
 
-In:      noctty.exe (the X11 color names its color settings accept), and
+In:      termarchy.exe (the X11 color names its color settings accept), and
          OpenConsole.exe (ConPTY's console host carries its own table of
          them, src/types/colorTable.cpp in Microsoft Terminal)
 License: X11 and MIT, as below
@@ -3020,7 +3020,7 @@ DEALINGS IN THE SOFTWARE.
 21. z2d 0.13.0
 ===============================================================================
 
-In:      noctty.exe (drawing the box, block and other glyphs noctty renders
+In:      termarchy.exe (drawing the box, block and other glyphs noctty renders
          itself)
 License: MPL-2.0, with portions under the terms its LICENSE describes
 Project: https://github.com/vancluever/z2d
@@ -3875,7 +3875,7 @@ Exhibit B - "Incompatible With Secondary Licenses" Notice
 22. Zig 0.17.1 standard library and compiler-rt
 ===============================================================================
 
-In:      noctty.exe and noctty.com (noctty is written in Zig, and some of
+In:      termarchy.exe and noctty.com (noctty is written in Zig, and some of
          noctty's own files adapt code from the Zig standard library,
          including the compatibility code identified in src/lib/compat/README.md)
 License: MIT. Parts of the standard library and compiler-rt are ported from
@@ -4144,7 +4144,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 23. zlib 1.3.1
 ===============================================================================
 
-In:      noctty.exe
+In:      termarchy.exe
 License: Zlib
 Project: https://zlib.net
 Text:    LICENSE from the zlib 1.3.1 source
@@ -4176,7 +4176,7 @@ Copyright notice:
 24. JetBrains Mono 2.304
 ===============================================================================
 
-In:      noctty.exe (the default font: its variable upright and italic faces)
+In:      termarchy.exe (the default font: its variable upright and italic faces)
 License: OFL-1.1
 Project: https://github.com/JetBrains/JetBrainsMono
 Text:    OFL.txt from the JetBrains Mono 2.304 release
@@ -4279,7 +4279,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 25. Noto Color Emoji 2.051 and Noto Emoji 3.005
 ===============================================================================
 
-In:      noctty.exe (the fallback emoji fonts)
+In:      termarchy.exe (the fallback emoji fonts)
 License: OFL-1.1
 Project: https://github.com/googlefonts/noto-emoji
 Text:    the copyright notices are the fonts' own (name ID 0); the license is
@@ -4388,7 +4388,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 26. Nerd Fonts 3.4.0
 ===============================================================================
 
-In:      noctty.exe: Symbols Nerd Font, and the glyph scaling table noctty
+In:      termarchy.exe: Symbols Nerd Font, and the glyph scaling table noctty
          generates from Nerd Fonts' font-patcher
 License: MIT for Nerd Fonts' own work. Codicons and Font Awesome are under
          CC BY 4.0 (its text is the Codicons license below), Material Design
@@ -5761,7 +5761,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 27. ProggyClean (Dear ImGui's built-in font)
 ===============================================================================
 
-In:      noctty.exe (Dear ImGui embeds ProggyClean.ttf as its default font, in
+In:      termarchy.exe (Dear ImGui embeds ProggyClean.ttf as its default font, in
          imgui_draw.cpp)
 License: MIT
 Project: http://www.proggyfonts.net, https://github.com/bluescan/proggyfonts
@@ -5808,7 +5808,7 @@ SOFTWARE.
 ===============================================================================
 
 In:      noctty-terminal-handoff-proxy.dll (generated from Microsoft's
-         ITerminalHandoff.idl), and noctty.exe, which implements that interface
+         ITerminalHandoff.idl), and termarchy.exe, which implements that interface
 License: MIT
 Project: https://github.com/microsoft/terminal
 Text:    noctty's copy of Microsoft Terminal's license,
@@ -10117,7 +10117,7 @@ EXHIBIT A -Mozilla Public License.
 34. xterm patch 411
 ===============================================================================
 
-In:      noctty.exe (the rectangular checksum implementation in
+In:      termarchy.exe (the rectangular checksum implementation in
          src/terminal/xt_checksum.zig)
 License: X11 (MIT-style with an advertising restriction) and the
          Digital Equipment Corporation permission notice below
@@ -10276,7 +10276,7 @@ charsets.c
 35. translate-c 2.0.0
 ===============================================================================
 
-In:      noctty.exe (helpers used by the generated Zig bindings for C)
+In:      termarchy.exe (helpers used by the generated Zig bindings for C)
 License: MIT
 Project: https://codeberg.org/ziglang/translate-c
 Text:    LICENSE from the translate-c source (commit 02ff0c523fb9)
@@ -10307,7 +10307,7 @@ THE SOFTWARE.
 36. Arm Optimized Routines 20.05
 ===============================================================================
 
-In:      noctty.exe, x64 and ARM64 (Microsoft's static C runtime, which
+In:      termarchy.exe, x64 and ARM64 (Microsoft's static C runtime, which
          builds part of its math library from it)
 License: MIT
 Project: https://github.com/ARM-software/optimized-routines

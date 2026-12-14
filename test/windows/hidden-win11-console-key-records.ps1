@@ -279,7 +279,7 @@ function Assert-AdoptedStartup($Fingerprint) {
 if(-not $Driver) {
     $Bin=(Resolve-Path -LiteralPath $Bin).Path; $Run=[IO.Path]::GetFullPath($Run)
     if(Test-Path -LiteralPath $Run) { throw 'Run directory must be new.' }
-    if(-not $CompileOnly -and -not (Test-Path -LiteralPath (Join-Path $Bin 'noctty.exe'))) { throw 'Bin must contain a built noctty.exe.' }
+    if(-not $CompileOnly -and -not (Test-Path -LiteralPath (Join-Path $Bin 'termarchy.exe'))) { throw 'Bin must contain a built termarchy.exe.' }
     [void](New-Item -ItemType Directory -Path $Run)
     $root=Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
     $compile=Join-Path $Run 'compile.cmd'; $helper=Join-Path $Run 'console-input-records.exe'; $attach=Join-Path $Run 'console-attach-info.exe'
@@ -466,7 +466,7 @@ try {
     $config=Join-Path $Bin 'key-records.ghostty'
     @('shell-integration = none','single-instance = false','window-save-state = never','confirm-close-surface = false','keybind = clear','window-width = 80','window-height = 24') |
         Set-Content -LiteralPath $config
-    $exe=Join-Path $Bin 'noctty.exe'
+    $exe=Join-Path $Bin 'termarchy.exe'
     $command='"{0}" --config-file="{1}" -e "{2}" "{3}" "{4}" "{5}"' -f $exe,$config,$helper,$records,$ready,$stop
     $terminal=[KeyRecords]::Launch($exe,$command,$Bin,"WinSta0\$driverDesktop",$job,0x08000000)
     # The reference: the same observer in a real console window on this desktop.

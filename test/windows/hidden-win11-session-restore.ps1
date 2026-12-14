@@ -136,7 +136,7 @@ if (-not $Driver) {
     $Bin = (Resolve-Path -LiteralPath $Bin).Path
     $Run = [IO.Path]::GetFullPath($Run)
     if (Test-Path -LiteralPath $Run) { throw 'Run directory must be new.' }
-    if (-not (Test-Path -LiteralPath (Join-Path $Bin 'noctty.exe'))) { throw 'Source Bin must contain noctty.exe.' }
+    if (-not (Test-Path -LiteralPath (Join-Path $Bin 'termarchy.exe'))) { throw 'Source Bin must contain termarchy.exe.' }
     $before = Startup-Fingerprint
     $historyGuard = Start-WindowsHarnessHistoryGuard -Harness 'hidden-win11-session-restore.ps1'
     $clipboardBefore = [HiddenLocal]::GetClipboardSequenceNumber()
@@ -227,7 +227,7 @@ function New-Case([string]$Name,[hashtable]$Files,[string[]]$Extra=@()) {
     return @{ Name=$Name; Dir=$dir; Config=$config }
 }
 function Start-Case($case,[switch]$NoLedgerWait) {
-    $exe=Join-Path $case.Dir 'noctty.exe'
+    $exe=Join-Path $case.Dir 'termarchy.exe'
     # An explicit lpDesktop: a child that a private-desktop driver starts with a null desktop can
     # land on the interactive desktop. The Process object holds its own handle before the launch
     # handles close, so it stays this launch's process.

@@ -520,7 +520,7 @@ function Assert-MeasureAumid([string] $Exe, [switch] $AllowProductAumid) {
     if ($AllowProductAumid) { return }
     $needle = [Text.Encoding]::Unicode.GetBytes('io.github.amanthanvi.noctty.measure')
     if (-not [HiddenWin]::ContainsBytes([IO.File]::ReadAllBytes($Exe), $needle)) {
-        throw 'noctty.exe does not carry the measurement AppUserModelID (io.github.amanthanvi.noctty.measure). A launch would replace the real taskbar jump list. Build with scripts that apply the measurement patch, or pass -AllowProductAumid on an ephemeral machine.'
+        throw 'termarchy.exe does not carry the measurement AppUserModelID (io.github.amanthanvi.noctty.measure). A launch would replace the real taskbar jump list. Build with scripts that apply the measurement patch, or pass -AllowProductAumid on an ephemeral machine.'
     }
 }
 
@@ -548,13 +548,13 @@ function Invoke-HiddenDriver {
     $Bin = (Resolve-Path -LiteralPath $Bin).Path
     $Run = [IO.Path]::GetFullPath($Run)
     if (Test-Path -LiteralPath $Run) { throw 'Run directory must be new.' }
-    if (-not (Test-Path -LiteralPath (Join-Path $Bin 'noctty.exe'))) { throw 'Bin must contain noctty.exe.' }
+    if (-not (Test-Path -LiteralPath (Join-Path $Bin 'termarchy.exe'))) { throw 'Bin must contain termarchy.exe.' }
     $before = Get-RealStateFingerprints
     $historyGuard = Start-WindowsHarnessHistoryGuard -Harness (Split-Path -Leaf $Script)
     $clipboardBefore = [HiddenWin]::GetClipboardSequenceNumber()
     [void](New-Item -ItemType Directory -Path $Run)
     Copy-PortableBin $Bin (Join-Path $Run 'source\bin')
-    $artifacts = foreach ($name in @('noctty.exe', 'conpty.dll', 'OpenConsole.exe')) {
+    $artifacts = foreach ($name in @('termarchy.exe', 'conpty.dll', 'OpenConsole.exe')) {
         @{ Name = $name; Fingerprint = Get-FileFingerprint (Join-Path $Run "source\bin\$name") }
     }
     @{ OSVersion = [Environment]::OSVersion.Version.ToString(); Artifacts = @($artifacts) } |
@@ -630,7 +630,7 @@ function Start-HiddenNoctty {
     param([Parameter(Mandatory)] [string] $Dir, [Parameter(Mandatory)] [string[]] $Arguments, [Parameter(Mandatory)] [string] $DesktopName, [Parameter(Mandatory)] [IntPtr] $Job, [string] $StderrPath)
     Assert-HiddenRunner
     Assert-HiddenDesktop -Job $Job -DesktopName $DesktopName -ReceiptPath (Join-Path $Dir 'launch-desktops.jsonl')
-    $exe = Join-Path $Dir 'noctty.exe'
+    $exe = Join-Path $Dir 'termarchy.exe'
     if (-not (Test-Path -LiteralPath (Join-Path $Dir 'noctty.portable'))) { throw 'Portable marker missing; launch blocked.' }
     $line = '"{0}" {1}' -f $exe, ($Arguments -join ' ')
     $pi = [HiddenWin]::Launch($exe, $line, $Dir, "WinSta0\$DesktopName", $Job, $StderrPath)

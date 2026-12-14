@@ -162,7 +162,7 @@ function Launch-Case([string]$Name,[string[]]$Extra) {
     @("working-directory = $dir",'single-instance = false','window-save-state = never',
       'copy-on-select = false','clipboard-read = deny','clipboard-write = deny',
       'keybind = f5=close_tab:this') + $Extra + @($ExtraConfig -split ';' | Where-Object { $_.Trim() }) | Set-Content -LiteralPath $config
-    $exe=Join-Path $dir 'noctty.exe'
+    $exe=Join-Path $dir 'termarchy.exe'
     $pi=[HiddenLocal]::Spawn($exe,('"{0}" --config-file="{1}" --single-instance=false --class={2}' -f $exe,$config,$runClass),$dir,$desktopPath)
     $script:processes.Add(@{Case=$Name;Pid=$pi.pid})
     $deadline=[datetime]::UtcNow.AddSeconds(25)

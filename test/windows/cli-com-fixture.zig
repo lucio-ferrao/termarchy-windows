@@ -1,4 +1,4 @@
-//! Stand-in for noctty.exe in cli-com-forwarder.ps1: a windowless process that
+//! Stand-in for termarchy.exe in cli-com-forwarder.ps1: a windowless process that
 //! records what the launcher gave it (desktop, station, startup flags, standard
 //! handles, console, raw command line) to the file named by
 //! NOCTTY_COM_FIXTURE_RECEIPT, then exits. Test knobs are environment variables:

@@ -21,7 +21,7 @@ A control case runs cmd.exe with `shell-integration = none` and expects the seed
 directory checks above cannot pass by accident. No interactive WSL/SSH profile is launched;
 startup discovery may probe WSL. A profile that is not installed is reported as skipped, never as a pass.
 
-Run with -Bin <directory holding noctty.exe, conpty.dll, OpenConsole.exe> -Run <new evidence
+Run with -Bin <directory holding termarchy.exe, conpty.dll, OpenConsole.exe> -Run <new evidence
 directory>. The binary must carry the measurement AUMID unless -AllowProductAumid is given (an
 ephemeral CI runner). Exit 1 when a check fails. It never uses SendInput, takes the foreground or
 copies anything; the clipboard sequence number is logged before and after.
@@ -47,7 +47,7 @@ $ErrorActionPreference = 'Stop'
 Assert-HiddenRunner
 
 if (-not $Driver) {
-    Assert-MeasureAumid (Join-Path (Resolve-Path -LiteralPath $Bin).Path 'noctty.exe') -AllowProductAumid:$AllowProductAumid
+    Assert-MeasureAumid (Join-Path (Resolve-Path -LiteralPath $Bin).Path 'termarchy.exe') -AllowProductAumid:$AllowProductAumid
     $extra = @('-Profile', ($Profile -join ','))
     if ($Renderer) { $extra += @('-Renderer', $Renderer) }
     if ($AllowProductAumid) { $extra += '-AllowProductAumid' }

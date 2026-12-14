@@ -218,7 +218,7 @@ fn setMesaNotice(self: *Windows, failure: MesaFailure, d3d11_unavailable: bool) 
         .load => |code| if (code == 183)
             self.setNotice("Mesa cannot start because another OpenGL DLL is loaded (Win32 error 183). Restart noctty without graphics overlays. {s}", .{status})
         else
-            self.setNotice("Mesa OpenGL load failed (Win32 error {d}). Check mesa\\opengl32.dll and its dependencies beside noctty.exe. {s}", .{ code, status }),
+            self.setNotice("Mesa OpenGL load failed (Win32 error {d}). Check mesa\\opengl32.dll and its dependencies beside termarchy.exe. {s}", .{ code, status }),
     }
 }
 

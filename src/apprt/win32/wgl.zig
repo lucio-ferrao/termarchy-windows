@@ -337,7 +337,7 @@ const FakeBackend = struct {
             return 0;
         }
         if (self.truncated) return @intCast(buf.len);
-        const path = std.unicode.utf8ToUtf16LeStringLiteral("C:\\Program Files\\夜\\noctty.exe");
+        const path = std.unicode.utf8ToUtf16LeStringLiteral("C:\\Program Files\\夜\\termarchy.exe");
         @memcpy(buf[0..path.len], path);
         return path.len;
     }

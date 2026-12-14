@@ -39,7 +39,7 @@ $env:HOME = $Run
 $cmd = Join-Path ([Environment]::SystemDirectory) 'cmd.exe'
 $pwsh = Join-Path $PSHOME 'pwsh.exe'
 $producer = Join-Path $Run 'rows.ps1'
-$exe = Join-Path $Bin 'noctty.exe'
+$exe = Join-Path $Bin 'termarchy.exe'
 $desktop = "WinSta0\$DesktopName"
 $beforeLast = 96
 # With at least 80 columns at the configured 100-column window size, both

@@ -448,7 +448,7 @@ $env:TEMP = $temp
 $env:TMP = $temp
 $desktop = "WinSta0\$DesktopName"
 $cmd = Join-Path ([Environment]::SystemDirectory) 'cmd.exe'
-$exe = Join-Path $Bin 'noctty.exe'
+$exe = Join-Path $Bin 'termarchy.exe'
 $work = Join-Path $Run 'pkg23'
 $traceDir = Join-Path $work 'trace'
 $tracePath = Join-Path $traceDir 'open-url.txt'
@@ -526,7 +526,7 @@ function Get-VersionBuildMode([string] $VersionText) {
 function Get-Pkg23BuildMode {
     $stdout = Join-Path $work 'version.txt'
     $stderr = Join-Path $work 'version.err.txt'
-    $line = '"{0}" /d /s /c ""{1}" +version >"{2}" 2>"{3}""' -f $cmd, (Join-Path $Bin 'noctty.com'), $stdout, $stderr
+    $line = '"{0}" /d /s /c ""{1}" +version >"{2}" 2>"{3}""' -f $cmd, (Join-Path $Bin 'termarchy.com'), $stdout, $stderr
     $pi = [HiddenLocal]::Spawn($cmd, $line, $Bin, $desktop)
     try {
         [uint32] $code = 0

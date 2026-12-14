@@ -181,13 +181,13 @@ jobs:
       - name: Run ARM64 CLI smoke
         shell: pwsh
         run: |
-          $versionText = & .\zig-out\bin\noctty.com +version | Out-String
+          $versionText = & .\zig-out\bin\termarchy.com +version | Out-String
           Write-Host $versionText
           if ($versionText -notmatch "Build Config") {
-            throw "noctty.com +version did not print the expected version output."
+            throw "termarchy.com +version did not print the expected version output."
           }
           if ($versionText -notmatch "custom shaders: enabled") {
-            throw "noctty.com +version did not report custom shader support."
+            throw "termarchy.com +version did not report custom shader support."
           }
 
       - name: Build ARM64 D3D11 smoke tools
@@ -198,7 +198,7 @@ jobs:
       - name: Hidden-desktop ARM64 WARP lifecycle smoke
         shell: pwsh
         timeout-minutes: 10
-        run: ./test/windows/renderer/Invoke-RendererParity.ps1 -Binary ./renderer-smoke/bin/noctty.exe -OutputDirectory ./renderer-smoke/evidence -WarpOnly
+        run: ./test/windows/renderer/Invoke-RendererParity.ps1 -Binary ./renderer-smoke/bin/termarchy.exe -OutputDirectory ./renderer-smoke/evidence -WarpOnly
 
       - name: Upload ARM64 renderer evidence
         if: always()
@@ -212,7 +212,7 @@ jobs:
         shell: pwsh
         run: |
           $portableRoot = Join-Path $PWD "dist/artifacts/noctty-$env:NOCTTY_CI_VERSION-windows-arm64/noctty"
-          $portableCommand = Join-Path $portableRoot "noctty.com"
+          $portableCommand = Join-Path $portableRoot "termarchy.com"
           if (-not (Test-Path -LiteralPath $portableCommand)) {
             throw "Missing packaged ARM64 command shim: $portableCommand"
           }
@@ -220,10 +220,10 @@ jobs:
           $versionText = & $portableCommand +version | Out-String
           Write-Host $versionText
           if ($versionText -notmatch "Build Config") {
-            throw "Packaged noctty.com +version did not print the expected version output."
+            throw "Packaged termarchy.com +version did not print the expected version output."
           }
           if ($versionText -notmatch "custom shaders: enabled") {
-            throw "Packaged noctty.com +version did not report custom shader support."
+            throw "Packaged termarchy.com +version did not report custom shader support."
           }
 
           $themesText = & $portableCommand +list-themes | Out-String

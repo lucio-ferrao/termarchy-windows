@@ -13,7 +13,7 @@ const BuildConfig = @import("build/Config.zig");
 
 pub const ReleaseChannel = BuildConfig.ReleaseChannel;
 pub const app_name = "noctty";
-pub const exe_name = "noctty.exe";
+pub const exe_name = "termarchy.exe";
 pub const data_dir_name = "noctty";
 pub const legacy_data_dir_name = "ghostty";
 

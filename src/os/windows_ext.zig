@@ -725,7 +725,7 @@ test "Windows installer management recognizes Inno uninstaller markers" {
     if (builtin.os.tag != .windows) return error.SkipZigTest;
     try std.testing.expect(isInnoUninstallerFileName("unins000.exe", ".exe"));
     try std.testing.expect(isInnoUninstallerFileName("UNINS001.DAT", ".dat"));
-    try std.testing.expect(!isInnoUninstallerFileName("noctty.exe", ".exe"));
+    try std.testing.expect(!isInnoUninstallerFileName("termarchy.exe", ".exe"));
     try std.testing.expect(!isInnoUninstallerFileName("unins.exe", ".exe"));
 
     const io = std.testing.io;

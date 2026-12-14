@@ -55,8 +55,8 @@ function Format-PowerShellLiteral {
 }
 
 $binDir = [System.IO.Path]::GetFullPath($(if ($BinDir) { $BinDir } else { Join-Path $repoRoot 'zig-out\bin' }))
-$guiExe = Join-Path $binDir 'noctty.exe'
-$commandExe = Join-Path $binDir 'noctty.com'
+$guiExe = Join-Path $binDir 'termarchy.exe'
+$commandExe = Join-Path $binDir 'termarchy.com'
 $cmdExe = Join-Path ([Environment]::SystemDirectory) 'cmd.exe'
 $powershellExe = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe'
 

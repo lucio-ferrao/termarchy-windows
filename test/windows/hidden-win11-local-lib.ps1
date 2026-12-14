@@ -21,7 +21,7 @@
 #   * Small helpers the harnesses had each copied.
 #   * Assert-EmbeddingDelegationSafe, from hidden-win11-embedding-guard.ps1 (the
 #     one copy, shared with hidden-win11-lib.ps1), for a harness that starts
-#     `noctty.exe -Embedding`.
+#     `termarchy.exe -Embedding`.
 
 . (Join-Path $PSScriptRoot '..\..\scripts\windows-harness-history.ps1')
 . (Join-Path $PSScriptRoot 'hidden-win11-embedding-guard.ps1')
@@ -214,7 +214,7 @@ function Invoke-LocalHiddenDriver {
     $Bin = (Resolve-Path -LiteralPath $Bin).Path
     $Run = [IO.Path]::GetFullPath($Run)
     if (Test-Path -LiteralPath $Run) { throw 'Run directory must be new.' }
-    if (-not (Test-Path -LiteralPath (Join-Path $Bin 'noctty.exe'))) { throw 'Source Bin must contain noctty.exe.' }
+    if (-not (Test-Path -LiteralPath (Join-Path $Bin 'termarchy.exe'))) { throw 'Source Bin must contain termarchy.exe.' }
     $before = Startup-Fingerprint
     $historyGuard = Start-WindowsHarnessHistoryGuard -Harness (Split-Path -Leaf $Script)
     if ($GuardClipboard) { $clipBefore = [HiddenLocal]::GetClipboardSequenceNumber() }

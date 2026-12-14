@@ -7,7 +7,7 @@ param(
 )
 
 # Checks that `zig build` staged the pinned bundled ConPTY pair beside
-# noctty.exe (src/build/ConptyRedist.zig), with the release helper's own hash
+# termarchy.exe (src/build/ConptyRedist.zig), with the release helper's own hash
 # and PE checks. On a native build it also checks that noctty selects it.
 
 $ErrorActionPreference = "Stop"
@@ -32,9 +32,9 @@ foreach ($file in @(
 }
 
 if ($Architecture -eq (Get-DefaultWindowsPackageArchitecture)) {
-    $versionText = & (Join-Path $bin "noctty.com") +version | Out-String
+    $versionText = & (Join-Path $bin "termarchy.com") +version | Out-String
     if ($LASTEXITCODE -ne 0) {
-        throw "noctty.com +version failed with exit code $LASTEXITCODE."
+        throw "termarchy.com +version failed with exit code $LASTEXITCODE."
     }
     if ($versionText -notmatch "ConPTY\s*: bundled \(") {
         throw "The source build did not select the bundled ConPTY:`n$versionText"

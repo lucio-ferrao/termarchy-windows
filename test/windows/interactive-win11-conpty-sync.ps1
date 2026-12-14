@@ -393,7 +393,7 @@ if ($Inner) {
     # `clink inject` still runs.
     $env:CLINK_NOAUTORUN = '1'
 
-    $script:Exe = Join-Path $RunRoot 'bin\noctty.exe'
+    $script:Exe = Join-Path $RunRoot 'bin\termarchy.exe'
     $script:DumpExe = Join-Path $RunRoot 'tools\conpty-sync-dump.exe'
     $script:ClinkExe = Join-Path $RunRoot 'tools\clink\clink_x64.exe'
     $script:Evidence = Join-Path $RunRoot 'evidence'
@@ -1287,7 +1287,7 @@ if (-not $normalizedRunRoot.StartsWith($sandboxPrefix, [StringComparison]::Ordin
 if (Test-Path -LiteralPath $normalizedRunRoot) { [System.IO.Directory]::Delete($normalizedRunRoot, $true) }
 $zigOut = Join-Path $repoRoot 'zig-out'
 New-Item -ItemType Directory -Force -Path (Join-Path $runRoot 'bin'), (Join-Path $runRoot 'tools') | Out-Null
-foreach ($file in @('noctty.exe', 'conpty.dll', 'OpenConsole.exe')) {
+foreach ($file in @('termarchy.exe', 'conpty.dll', 'OpenConsole.exe')) {
     $source = Join-Path $zigOut "bin\$file"
     if (-not (Test-Path -LiteralPath $source -PathType Leaf)) { throw "missing $source (the bundled ConPTY is part of every build since #313)" }
     Copy-Item -LiteralPath $source -Destination (Join-Path $runRoot 'bin')

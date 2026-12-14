@@ -68,8 +68,8 @@ $sessionProbeDirectory = Join-Path (
 $sessionOriginalExe = Get-Variable -Name exe -ValueOnly -ErrorAction SilentlyContinue
 $sessionOriginalLayout = Get-Variable -Name layout -ValueOnly -ErrorAction SilentlyContinue
 $sessionOriginalInstanceClass = Get-Variable -Name instanceClass -ValueOnly -ErrorAction SilentlyContinue
-$exe = Join-Path $sessionProbeDirectory 'noctty.exe'
-$sessionProbeCli = Join-Path $sessionProbeDirectory 'noctty.com'
+$exe = Join-Path $sessionProbeDirectory 'termarchy.exe'
+$sessionProbeCli = Join-Path $sessionProbeDirectory 'termarchy.com'
 [IO.File]::WriteAllText($sessionProbeCli, 'contract shim')
 $sessionOriginalRepoRoot = $repoRoot
 $layout = [pscustomobject]@{ Logs = $sessionProbeDirectory }

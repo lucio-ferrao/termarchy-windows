@@ -55,7 +55,7 @@ $helper = Join-Path $PSScriptRoot 'helper.ps1'
 . $helper
 . "$PSScriptRoot\expandable.ps1"
 Add-Type -Path (Join-Path $PSScriptRoot 'native.cs')
-$exe = Join-Path (Split-Path -Parent $repoRoot) 'noctty.exe'
+$exe = Join-Path (Split-Path -Parent $repoRoot) 'termarchy.exe'
 & $exe +version
 Get-ChildItem -LiteralPath $PSScriptRoot -File | Out-Null
 [scriptblock] $callback = { 1 }
@@ -211,7 +211,7 @@ foreach ($form in $reaches.Keys) {
 }
 $refuses = [ordered]@{
     'an executable Get-Command cannot name, -File' = '$exe = (Get-Command $toolName).Source; & $exe -File (Join-Path $PSScriptRoot ''child.ps1'')'
-    'a local Get-*ExePath whose body is more than one value' = 'function Get-FixtureExePath { if ($env:X) { return ''C:\x\noctty.exe'' }; return (Join-Path $PSScriptRoot ''child.ps1'') }' + "`n" + '& (Get-FixtureExePath)'
+    'a local Get-*ExePath whose body is more than one value' = 'function Get-FixtureExePath { if ($env:X) { return ''C:\x\termarchy.exe'' }; return (Join-Path $PSScriptRoot ''child.ps1'') }' + "`n" + '& (Get-FixtureExePath)'
     'a pwsh from Get-Command with -Command' = '$pwsh = Get-Command pwsh; & $pwsh -NoProfile -Command ". ./child.ps1"'
     'Windows PowerShell''s first positional argument (its -Command)' = 'powershell.exe -NoProfile (Join-Path $PSScriptRoot ''child.ps1'')'
     'Start-Process pwsh with an argument list in a variable' = 'Start-Process -FilePath pwsh.exe -ArgumentList $argv'

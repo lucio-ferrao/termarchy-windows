@@ -333,7 +333,7 @@ function Launch-Case([string]$Name,[string]$RendererName,[string[]]$Extra=@()) {
       "command = direct:$cmd /d /k echo TEAROFF-%RANDOM%-%RANDOM%-%TIME:~6,2%%TIME:~9,2%-END",
       "renderer = $RendererName",
       'keybind = f6=new_tab','keybind = f7=move_tab_to_new_window','keybind = f9=close_surface') + $Extra | Set-Content -LiteralPath $config
-    $exe=Join-Path $dir 'noctty.exe'
+    $exe=Join-Path $dir 'termarchy.exe'
     $log=Join-Path (Split-Path -Parent $dir) 'case.log'
     # The backend proof reads the log from stderr: pin the destination for
     # the child (GHOSTTY_LOG), put the caller's back after, print neither.

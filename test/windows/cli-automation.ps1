@@ -27,7 +27,7 @@ if ((Get-InteractiveWin11LaunchAction -ExePath $exe -Rebuild:$Rebuild `
     Invoke-InteractiveWin11Build -RepoRoot $repoRoot
 }
 Assert-InteractiveWin11ExeExists -ExePath $exe
-$cli = Join-Path (Split-Path -Parent $exe) 'noctty.com'
+$cli = Join-Path (Split-Path -Parent $exe) 'termarchy.com'
 if (-not (Test-Path -LiteralPath $cli -PathType Leaf)) { throw "Missing automation CLI shim: $cli" }
 
 $stateDir = Get-InteractiveWin11StateRoot -Layout $layout

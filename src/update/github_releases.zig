@@ -916,10 +916,10 @@ fn stageWindowsInstallWithDownloader(
     // Downgrade guard: a feed can claim any tag while serving an older but
     // legitimately signed build, so the binary's own version must be at least
     // the version the feed claimed. For the portable channel the version-bearing
-    // binary is the extracted noctty.exe.
+    // binary is the extracted termarchy.exe.
     const version_check_path = switch (kind) {
         .installer => try alloc.dupe(u8, artifact_path),
-        .portable => try std.fs.path.join(alloc, &.{ payload_path.?, "noctty.exe" }),
+        .portable => try std.fs.path.join(alloc, &.{ payload_path.?, "termarchy.exe" }),
     };
     defer alloc.free(version_check_path);
     try verifyStagedBinaryVersion(alloc, version_check_path, release.version_text);
@@ -2231,7 +2231,7 @@ fn spawnInstalledNoctty(
     confirmation_token: ?[]const u8,
     failure_name: ?[]const u8,
 ) !std.process.Child {
-    const exe_path = try std.fs.path.join(alloc, &.{ install_root, "noctty.exe" });
+    const exe_path = try std.fs.path.join(alloc, &.{ install_root, "termarchy.exe" });
     defer alloc.free(exe_path);
     var env = try update_util.processEnviron().createMap(alloc);
     defer env.deinit();
@@ -4654,7 +4654,7 @@ test "a staged installer reads as running only while a process runs from it" {
     try tmp.dir.createDirPath(std.testing.io, "updates/1.3.200/backup");
     try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "updates/1.3.200/" ++ name, .data = "setup" });
     try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "updates/1.3.200/noctty-1.3.200-windows-x64-portable.zip", .data = "zip" });
-    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "updates/1.3.200/backup/noctty.exe", .data = "old" });
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "updates/1.3.200/backup/termarchy.exe", .data = "old" });
     const installer_path = try std.fs.path.join(alloc, &.{ root, "updates", "1.3.200", name });
     defer alloc.free(installer_path);
     try std.testing.expect(!stagedInstallerRunning(alloc, state_path));
@@ -4663,7 +4663,7 @@ test "a staged installer reads as running only while a process runs from it" {
     // noctty's update check while it hashes and checks the signature, refuses
     // write access as a running image does. No process runs from the file,
     // so it is not an Install, and an external upgrade's restart stays.
-    inline for (.{ name, "noctty-1.3.200-windows-x64-portable.zip", "backup\\noctty.exe" }) |other| {
+    inline for (.{ name, "noctty-1.3.200-windows-x64-portable.zip", "backup\\termarchy.exe" }) |other| {
         const other_path = try std.fs.path.join(alloc, &.{ root, "updates", "1.3.200", other });
         defer alloc.free(other_path);
         var held = try openLockedInstaller(other_path);
@@ -4908,14 +4908,14 @@ test "a staged installer image is an exe directly inside a version directory" {
     try std.testing.expect(isStagedImage(updates, w("c:\\l\\NOCTTY\\UPDATES\\1.3.200\\SETUP.EXE")));
     try std.testing.expect(isStagedImage(updates, w("C:\\L\\noctty\\updates\\1.3.200\\helper.exe")));
     try std.testing.expect(!isStagedImage(updates, w("C:\\L\\noctty\\updates\\1.3.200\\payload\\noctty\\a.exe")));
-    try std.testing.expect(!isStagedImage(updates, w("C:\\L\\noctty\\updates\\1.3.200\\backup\\noctty.exe")));
+    try std.testing.expect(!isStagedImage(updates, w("C:\\L\\noctty\\updates\\1.3.200\\backup\\termarchy.exe")));
     try std.testing.expect(!isStagedImage(updates, w("C:\\L\\noctty\\updates\\setup.exe")));
     try std.testing.expect(!isStagedImage(updates, w("C:\\L\\noctty\\updates\\\\setup.exe")));
     try std.testing.expect(!isStagedImage(updates, w("C:\\L\\noctty\\updates\\1.3.200\\setup.zip")));
     try std.testing.expect(!isStagedImage(updates, w("C:\\L\\noctty\\updates\\1.3.200\\.exe")));
     try std.testing.expect(!isStagedImage(updates, w("C:\\L\\noctty\\updates-old\\1\\setup.exe")));
     try std.testing.expect(!isStagedImage(updates, w("C:\\L\\Temp\\WinGet\\setup.exe")));
-    try std.testing.expect(!isStagedImage(updates, w("C:\\Program Files\\noctty\\noctty.exe")));
+    try std.testing.expect(!isStagedImage(updates, w("C:\\Program Files\\noctty\\termarchy.exe")));
 }
 
 test "a start leaves a portable apply request to the portable recovery" {
@@ -5399,7 +5399,7 @@ test "portable recovery preserves complete rollback" {
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "noctty.com", .data = "old-build" });
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "termarchy.com", .data = "old-build" });
     const install_root = try tmp.dir.realPathFileAlloc(std.testing.io, ".", alloc);
     defer alloc.free(install_root);
     const state_path = try std.fs.path.join(alloc, &.{ install_root, "update-state.json" });
@@ -5432,7 +5432,7 @@ test "portable recovery preserves complete rollback" {
     defer state.deinit(alloc);
 
     for ([_]portable_apply.Phase{ .swapped, .rollback }) |phase| {
-        try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "noctty.com", .data = "broken-new-build" });
+        try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "termarchy.com", .data = "broken-new-build" });
         state.portable_apply_phase = phase;
         try saveState(state_path, &state);
 
@@ -5455,7 +5455,7 @@ test "portable recovery preserves complete rollback" {
         try std.testing.expectEqualStrings(state.portable_confirmation_token.?, loaded.portable_confirmation_token.?);
 
         try portable_apply.rollback(alloc, install_root, backup_path, displaced_path);
-        const restored = try tmp.dir.readFileAlloc(std.testing.io, "noctty.com", alloc, .limited(32));
+        const restored = try tmp.dir.readFileAlloc(std.testing.io, "termarchy.com", alloc, .limited(32));
         defer alloc.free(restored);
         try std.testing.expectEqualStrings("old-build", restored);
     }
@@ -5523,10 +5523,10 @@ test "portable relaunch replays original argv" {
         "--config-file",
         "C:\\config files\\noctty.conf",
     };
-    const argv = try buildInstalledNocttyArgv(alloc, "D:\\portable\\noctty.exe", &original);
+    const argv = try buildInstalledNocttyArgv(alloc, "D:\\portable\\termarchy.exe", &original);
     defer alloc.free(argv);
     try std.testing.expectEqual(@as(usize, original.len + 1), argv.len);
-    try std.testing.expectEqualStrings("D:\\portable\\noctty.exe", argv[0]);
+    try std.testing.expectEqualStrings("D:\\portable\\termarchy.exe", argv[0]);
     for (original, 0..) |expected, index| {
         try std.testing.expectEqualStrings(expected, argv[index + 1]);
     }
@@ -5602,7 +5602,7 @@ test "portable concurrent launch content identity verifies the installed managed
     try tmp.dir.deleteFile(std.testing.io, "install/share/new-only.ps1");
 
     // Equal paths with different bytes are not content identity.
-    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "install/noctty.com", .data = "tampered" });
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "install/termarchy.com", .data = "tampered" });
     try std.testing.expectError(
         error.PortablePayloadManifestMismatch,
         verifyInstalledPortablePayloadAgainstManifest(alloc, install_root, manifest.items),
@@ -5659,7 +5659,7 @@ test "portable payload and installed identity without a retired file" {
         verifyInstalledPortablePayloadAgainstManifest(alloc, install_root, manifest.items),
     );
     // And a payload that leaves out anything else is incomplete.
-    try tmp.dir.deleteFile(std.testing.io, "payload/noctty.com");
+    try tmp.dir.deleteFile(std.testing.io, "payload/termarchy.com");
     try std.testing.expectError(
         error.IncompletePortablePayload,
         portable_apply.requirePayloadEntries(alloc, payload_root),
@@ -7378,8 +7378,8 @@ test "portable payload PEs are publisher-pinned except the bundled ConPTY pair" 
     // publisher pin. This list mirrors Get-WindowsSignedRuntimePayloads in
     // scripts/common.ps1 with the portable-ZIP "noctty/" prefix removed.
     for ([_][]const u8{
-        "noctty.exe",
-        "noctty.com",
+        "termarchy.exe",
+        "termarchy.com",
         "noctty-terminal-handoff-proxy.dll",
         "share/conpty.dll",
         "attacker.dll",

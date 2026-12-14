@@ -39,7 +39,7 @@ $workingSetRules = @(
         Mutation = @('if (-not (Test-WorkingSetCopy $copy $build)) { throw', 'if ($false) { throw')
     }
     @{
-        Description = 'admission is Assert-InteractiveWin11MeasureBuild on the generation, then the prefix''s noctty.exe and noctty.com against the receipt''s hashes'
+        Description = 'admission is Assert-InteractiveWin11MeasureBuild on the generation, then the prefix''s termarchy.exe and termarchy.com against the receipt''s hashes'
         Pattern = '(?s)function Get-WorkingSetMeasureBuild\(\[string\] \$Repo\) \{.*?\$exe = Get-InteractiveWin11MeasureExePath -RepoRoot \$Repo.*?\$receiptBytes = Read-WorkingSetPlainFile \$layout\.Receipt\s+Assert-InteractiveWin11MeasureBuild -RepoRoot \$Repo -ExePath \$exe.*?if \(-not \[string\]::Equals\(\(Get-Sha256 \$exe\), \[string\]\$receipt\.ExeSHA256, \[StringComparison\]::Ordinal\) -or -not \[string\]::Equals\(\(Get-Sha256 \$cli\), \[string\]\$receipt\.CliSHA256, \[StringComparison\]::Ordinal\)\) \{\s+throw'
         Mutation = @('Assert-InteractiveWin11MeasureBuild -RepoRoot $Repo -ExePath $exe', '')
     }
@@ -355,7 +355,7 @@ $workingSetRules = @(
     }
     @{
         Description = 'the record keeps the CLI''s and the admitted receipt''s digests (Sol, round 2)'
-        Pattern = '(?s)ReceiptSha256 = Get-BytesSha256 \$receiptBytes \}.*?\$record\.CliSHA256 = Get-Sha256 \(Join-Path \$Bin ''noctty\.com''\)\s+\$record\.ReceiptSHA256 = \$build\.ReceiptSha256'
+        Pattern = '(?s)ReceiptSha256 = Get-BytesSha256 \$receiptBytes \}.*?\$record\.CliSHA256 = Get-Sha256 \(Join-Path \$Bin ''termarchy\.com''\)\s+\$record\.ReceiptSHA256 = \$build\.ReceiptSha256'
         Mutation = @('$record.ReceiptSHA256 = $build.ReceiptSha256', '$record.ReceiptSHA256 = $null')
     }
     @{
@@ -704,7 +704,7 @@ try {
     # its git boundary replaced (as test/windows/interactive-win11-measure-contract.ps1 does), so HEAD resolves and each
     # case reaches the admission check (council round 1, Sol H1; CodeRabbit on #739):
     #   - a fixture generation with a matching receipt is admitted, and its receipt's head and hashes come back;
-    #   - the same generation with its prefix noctty.exe changed is refused by the receipt check, by name;
+    #   - the same generation with its prefix termarchy.exe changed is refused by the receipt check, by name;
     #   - a checkout whose only build is a plain zig-out\bin has no generation, and is refused for that, by name.
     $admissionText = Get-WorkingSetFunction 'Get-WorkingSetMeasureBuild'
     & {
@@ -857,7 +857,7 @@ try {
         $plainRepo = Join-Path $hashDir 'plain-repo'
         New-WorkingSetFixtureCheckout $plainRepo
         [void][IO.Directory]::CreateDirectory((Join-Path $plainRepo 'zig-out\bin'))
-        foreach ($file in 'noctty.exe', 'noctty.com') { [IO.File]::WriteAllBytes((Join-Path $plainRepo "zig-out\bin\$file"), [byte[]](0x4d, 0x5a)) }
+        foreach ($file in 'termarchy.exe', 'termarchy.com') { [IO.File]::WriteAllBytes((Join-Path $plainRepo "zig-out\bin\$file"), [byte[]](0x4d, 0x5a)) }
         $plain = $null
         try { [void](Get-WorkingSetMeasureBuild $plainRepo) } catch { $plain = $_.Exception.Message }
         $plainGeneration = (Get-InteractiveWin11MeasureLayout $plainRepo -Head $wsFixtureHead).Root
@@ -1015,8 +1015,8 @@ try {
     $configPath = Join-Path $configDir 'copy\config.ghostty'
     $argvCases = & {
         . ([scriptblock]::Create($argvText))
-        $expected = Get-WorkingSetExpectedArgv 'C:\c\noctty.exe' 'noctty-interactive-x' 'never' $configPath 1073741824
-        $literal = [string[]]@('C:\c\noctty.exe', '--linux-cgroup=always', '--linux-cgroup-hard-fail=true', '--windows-job-object-kill-on-close=true',
+        $expected = Get-WorkingSetExpectedArgv 'C:\c\termarchy.exe' 'noctty-interactive-x' 'never' $configPath 1073741824
+        $literal = [string[]]@('C:\c\termarchy.exe', '--linux-cgroup=always', '--linux-cgroup-hard-fail=true', '--windows-job-object-kill-on-close=true',
             '--single-instance=false', '--class=noctty-interactive-x', '--window-save-state=never', '--clipboard-read=deny', '--clipboard-write=deny',
             '--config-default-files=false', "--config-file=$configPath", '--scrollback-limit=1073741824')
         $softHyphen = [string][char]0x00AD
@@ -1037,7 +1037,7 @@ try {
     $argvControlAccepted = & {
         . ([scriptblock]::Create((Get-WorkingSetFunction 'Get-WorkingSetExpectedArgv')))
         . ([scriptblock]::Create($containment))
-        $expected = Get-WorkingSetExpectedArgv 'C:\c\noctty.exe' 'noctty-interactive-x' 'never' $configPath 1073741824
+        $expected = Get-WorkingSetExpectedArgv 'C:\c\termarchy.exe' 'noctty-interactive-x' 'never' $configPath 1073741824
         Test-WorkingSetArgv ([string[]]($expected[0..10] + '--initial-command=direct:C:\Windows\System32\cmd.exe /D /C exit' + $expected[11])) $expected
     }
     if (-not $argvControlAccepted) { throw 'The containment control refused the extra initial-command anyway, so the case shows nothing.' }
@@ -1144,8 +1144,8 @@ foreach ($control in $layoutControls) {
 }
 
 # The split the launch read-back uses (CommandLineToArgvW, compiled): a quoted argument with spaces comes back whole.
-$splitProbe = @(($contractClass -as [type])::SplitCommandLine('"C:\a b\noctty.exe" --scrollback-limit=10000000 "--config-file=C:\a b\copy\config.ghostty" --config-default-files=false'))
-if ($splitProbe.Count -ne 4 -or $splitProbe[0] -cne 'C:\a b\noctty.exe' -or $splitProbe[2] -cne '--config-file=C:\a b\copy\config.ghostty' -or $splitProbe[3] -cne '--config-default-files=false') {
+$splitProbe = @(($contractClass -as [type])::SplitCommandLine('"C:\a b\termarchy.exe" --scrollback-limit=10000000 "--config-file=C:\a b\copy\config.ghostty" --config-default-files=false'))
+if ($splitProbe.Count -ne 4 -or $splitProbe[0] -cne 'C:\a b\termarchy.exe' -or $splitProbe[2] -cne '--config-file=C:\a b\copy\config.ghostty' -or $splitProbe[3] -cne '--config-default-files=false') {
     throw "SplitCommandLine did not split a command line as CommandLineToArgvW does (got $($splitProbe -join ' | '))."
 }
 

@@ -278,7 +278,7 @@ try {
         $control = New-Control $Name $Reader
         $receiptPath = Join-Path $control.Root 'build.json'
         $seen = [Collections.Generic.List[string]]::new()
-        function Get-InteractiveWin11MeasureLayout { param($RepoRoot) [pscustomobject]@{ Receipt = $receiptPath; Exe = (Join-Path $control.Root 'noctty.exe') } }
+        function Get-InteractiveWin11MeasureLayout { param($RepoRoot) [pscustomobject]@{ Receipt = $receiptPath; Exe = (Join-Path $control.Root 'termarchy.exe') } }
         function Assert-InteractiveWin11MeasureBuild { param($RepoRoot, $ExePath) }
         function Invoke-InteractiveWin11JobStep {
             param($RepoRoot, $Step)

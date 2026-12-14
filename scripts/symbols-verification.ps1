@@ -206,14 +206,14 @@ function Assert-SymbolsArchiveMatchesPortable {
 function Assert-SymbolsMatchBinaries {
     # Every noctty-built PE under $PayloadRoot with a CodeView record has the
     # PDB it names in $SymbolsRoot with the same GUID and age, and the symbols
-    # directory holds nothing else. noctty.exe and noctty.com must have one.
+    # directory holds nothing else. termarchy.exe and termarchy.com must have one.
     param(
         [Parameter(Mandatory)] [string]$SymbolsRoot,
         [Parameter(Mandatory)] [string]$PayloadRoot,
         [Parameter(Mandatory)] [string]$Label
     )
 
-    $required = @('noctty.exe', 'noctty.com')
+    $required = @('termarchy.exe', 'termarchy.com')
     $expectedPdbs = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
     $evidence = @()
     foreach ($binaryName in (Get-WindowsSymbolBinaryNames)) {

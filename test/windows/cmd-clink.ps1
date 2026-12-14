@@ -203,7 +203,7 @@ if ($Bin) {
     $portable = Join-Path $Run 'portable'
     Copy-Item -LiteralPath $Bin -Destination $portable -Recurse
     Set-Content -LiteralPath (Join-Path $portable 'noctty.portable') -Value '' -NoNewline
-    $app = Join-Path $portable 'noctty.exe'
+    $app = Join-Path $portable 'termarchy.exe'
     # A class of its own, so the copy never hands its command line to a
     # running noctty over the single-instance pipe.
     $arguments = '--config-default-files=false --auto-update=off --confirm-close-surface=false --window-save-state=never --single-instance=false --class=noctty-test-clink-' + [guid]::NewGuid().ToString('n') + ' -e C:\Windows\System32\cmd.exe /d /k "' + $batch + '"'

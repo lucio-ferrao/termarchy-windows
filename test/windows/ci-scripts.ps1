@@ -1533,7 +1533,7 @@ $excludes = @("$($setup['CloseApplicationsFilterExcludes'])" -split ',' | ForEac
 Assert-True ($excludes -contains 'OpenConsole.exe') "noctty.iss must keep OpenConsole.exe out of Restart Manager (CloseApplicationsFilterExcludes); found '$($excludes -join ',')'."
 # Inno's default filter is *.exe,*.dll,*.chm.
 $filter = @($(if ($setup.ContainsKey('CloseApplicationsFilter')) { $setup['CloseApplicationsFilter'] } else { '*.exe,*.dll,*.chm' }) -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
-foreach ($kept in @('noctty.exe', 'conpty.dll')) {
+foreach ($kept in @('termarchy.exe', 'conpty.dll')) {
     $held = @($filter | Where-Object { $kept -like $_ }).Count -and -not @($excludes | Where-Object { $kept -like $_ }).Count
     Assert-True $held "noctty.iss must still close what holds $kept; CloseApplicationsFilter is '$($filter -join ',')', CloseApplicationsFilterExcludes '$($excludes -join ',')'."
 }

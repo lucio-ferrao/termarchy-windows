@@ -1256,7 +1256,7 @@ fn decideSelectionCommit(
 
 pub fn nocttyExePathForLauncher(alloc: Allocator, launcher_path: []const u8) ![]u8 {
     const dir = std.fs.path.dirname(launcher_path) orelse return error.InvalidExecutablePath;
-    const candidate = try std.fs.path.join(alloc, &.{ dir, "noctty.exe" });
+    const candidate = try std.fs.path.join(alloc, &.{ dir, "termarchy.exe" });
     defer alloc.free(candidate);
     return std.fs.path.resolve(alloc, &.{candidate});
 }
@@ -2344,19 +2344,19 @@ test "handoff failure trace stays within its byte budget" {
 }
 
 test "handoff embedding argument detection respects command boundary" {
-    try std.testing.expect(isEmbeddingArgs(&.{ "noctty.exe", "-Embedding" }));
-    try std.testing.expect(isEmbeddingArgs(&.{ "noctty.exe", "-embedding" }));
-    try std.testing.expect(!isEmbeddingArgs(&.{"noctty.exe"}));
-    try std.testing.expect(!isEmbeddingArgs(&.{ "noctty.exe", "-e", "cmd.exe", "-Embedding" }));
+    try std.testing.expect(isEmbeddingArgs(&.{ "termarchy.exe", "-Embedding" }));
+    try std.testing.expect(isEmbeddingArgs(&.{ "termarchy.exe", "-embedding" }));
+    try std.testing.expect(!isEmbeddingArgs(&.{"termarchy.exe"}));
+    try std.testing.expect(!isEmbeddingArgs(&.{ "termarchy.exe", "-e", "cmd.exe", "-Embedding" }));
 }
 
 test "handoff registry builders target sibling GUI executable and quote once" {
-    const path = try nocttyExePathForLauncher(std.testing.allocator, "C:\\Apps\\noctty\\noctty.com");
+    const path = try nocttyExePathForLauncher(std.testing.allocator, "C:\\Apps\\noctty\\termarchy.com");
     defer std.testing.allocator.free(path);
-    try std.testing.expectEqualStrings("C:\\Apps\\noctty\\noctty.exe", path);
+    try std.testing.expectEqualStrings("C:\\Apps\\noctty\\termarchy.exe", path);
     const command = try localServerCommand(std.testing.allocator, path);
     defer std.testing.allocator.free(command);
-    try std.testing.expectEqualStrings("\"C:\\Apps\\noctty\\noctty.exe\"", command);
+    try std.testing.expectEqualStrings("\"C:\\Apps\\noctty\\termarchy.exe\"", command);
     try std.testing.expect(std.mem.indexOf(u8, command, "-Embedding") == null);
     const proxy_path = try proxyDllPathForExe(std.testing.allocator, path);
     defer std.testing.allocator.free(proxy_path);
@@ -2474,7 +2474,7 @@ const ScratchHive = struct {
 const wt_terminal_text = "{E12CFF52-A866-4C77-9A90-F570A7AA2C6B}";
 
 /// A directory holding the proxy DLL registration insists on finding beside
-/// `noctty.exe`. The DLL is an empty file: nothing loads it.
+/// `termarchy.exe`. The DLL is an empty file: nothing loads it.
 const ScratchInstall = struct {
     tmp: std.testing.TmpDir,
     exe_path: []u8,
@@ -2485,7 +2485,7 @@ const ScratchInstall = struct {
         (try tmp.dir.createFile(std.testing.io, proxy_filename, .{})).close(std.testing.io);
         const dir = try tmp.dir.realPathFileAlloc(std.testing.io, ".", alloc);
         defer alloc.free(dir);
-        return .{ .tmp = tmp, .exe_path = try std.fs.path.join(alloc, &.{ dir, "noctty.exe" }) };
+        return .{ .tmp = tmp, .exe_path = try std.fs.path.join(alloc, &.{ dir, "termarchy.exe" }) };
     }
 
     fn deinit(self: *ScratchInstall, alloc: Allocator) void {

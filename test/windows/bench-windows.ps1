@@ -583,7 +583,7 @@ function Get-BenchTargetAdapter {
     }
     else { $null }
     if ($Name -eq 'noctty' -and [string]::IsNullOrWhiteSpace($version)) {
-        $cliPath = Join-Path (Split-Path -Parent $resolved) 'noctty.com'
+        $cliPath = Join-Path (Split-Path -Parent $resolved) 'termarchy.com'
         if (Test-Path -LiteralPath $cliPath -PathType Leaf) {
             $versionLine = @(& $cliPath '+version' 2>$null) | Select-Object -First 1
             if ($LASTEXITCODE -eq 0 -and $versionLine -match '^noctty\s+(.+)$') {
@@ -839,7 +839,7 @@ function Invoke-NocttyCli {
     $stdoutPath = Join-Path $layout.Logs "$Name-stdout.log"
     $stderrPath = Join-Path $layout.Logs "$Name-stderr.log"
     Remove-Item -LiteralPath $stdoutPath, $stderrPath -ErrorAction SilentlyContinue
-    $cliPath = Join-Path (Split-Path -Parent $script:adapter.ExePath) 'noctty.com'
+    $cliPath = Join-Path (Split-Path -Parent $script:adapter.ExePath) 'termarchy.com'
     if (-not (Test-Path -LiteralPath $cliPath -PathType Leaf)) {
         throw "noctty CLI shim was not found: $cliPath"
     }

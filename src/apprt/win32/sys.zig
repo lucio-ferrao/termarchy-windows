@@ -1978,9 +1978,9 @@ test "the re-homed file helpers keep std's error mapping" {
 
 test "case-insensitive WTF-16 comparison follows the system table" {
     const w = std.unicode.utf8ToUtf16LeStringLiteral;
-    try std.testing.expect(eqlIgnoreCaseWtf16(w("Noctty.EXE"), w("noctty.exe")));
+    try std.testing.expect(eqlIgnoreCaseWtf16(w("Noctty.EXE"), w("termarchy.exe")));
     try std.testing.expect(eqlIgnoreCaseWtf16(w("\u{00e9}cole"), w("\u{00c9}COLE")));
-    try std.testing.expect(!eqlIgnoreCaseWtf16(w("noctty"), w("noctty.exe")));
+    try std.testing.expect(!eqlIgnoreCaseWtf16(w("noctty"), w("termarchy.exe")));
     try std.testing.expect(!eqlIgnoreCaseWtf16(w("a"), w("b")));
     try std.testing.expect(eqlIgnoreCaseWtf16(w(""), w("")));
 }

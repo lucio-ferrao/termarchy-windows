@@ -211,7 +211,7 @@ renderer: RendererBackend = .opengl,
 
 /// OpenGL implementation for the entire Windows process, including switches
 /// from D3D11 to OpenGL for images. The default "system" uses System32.
-/// "mesa" loads mesa\opengl32.dll relative to noctty.exe instead. Install
+/// "mesa" loads mesa\opengl32.dll relative to termarchy.exe instead. Install
 /// a trusted matching-architecture Mesa distribution there yourself. Its
 /// DLLs execute with your account's privileges. Missing Mesa is treated as
 /// unavailable OpenGL without trying the system driver.
@@ -1738,7 +1738,7 @@ class: ?[:0]const u8 = null,
 /// If `true`, noctty will prefer reusing an existing instance namespace and
 /// opening a new window inside it.
 ///
-/// If `false`, each new `noctty.exe` launch will prefer a dedicated process.
+/// If `false`, each new `termarchy.exe` launch will prefer a dedicated process.
 ///
 /// If `detect`, noctty assumes single-instance behavior unless the CLI
 /// invocation clearly carries custom configuration that should not be inherited
@@ -7086,7 +7086,7 @@ test "a command line's notification flags are read byte for byte" {
         clipboard_copy: bool,
         config_reload: bool,
     };
-    const launch = "\"C:\\noctty\\noctty.exe\" --single-instance=false --class=noctty-accessibility-settings-save-0 --command=cmd.exe";
+    const launch = "\"C:\\noctty\\termarchy.exe\" --single-instance=false --class=noctty-accessibility-settings-save-0 --command=cmd.exe";
     // The literals convert at compile time, past the default branch quota.
     const cases = comptime cases: {
         @setEvalBranchQuota(100_000);

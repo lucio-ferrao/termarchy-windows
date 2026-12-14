@@ -504,7 +504,7 @@ function Test-HiddenDriverCode([string] $Code) {
     $savedLocal = $env:LOCALAPPDATA; $savedRoaming = $env:APPDATA
     try {
         $null = New-Item -ItemType Directory -Path (Join-Path $fixture 'bin')
-        Set-Content -LiteralPath (Join-Path $fixture 'bin\noctty.exe') -Value ''
+        Set-Content -LiteralPath (Join-Path $fixture 'bin\termarchy.exe') -Value ''
         $runPath = Join-Path $fixture 'run'
         Invoke-HiddenDriver -Script 'unused.ps1' -Bin (Join-Path $fixture 'bin') -Run $runPath -TimeoutSeconds 1 -Label 'managed isolation fixture' 6>$null
         if (-not $script:driverRunnerGuardCalled) { throw 'Driver lost the hosted-runner gate.' }
@@ -1458,17 +1458,17 @@ $walkTables = @(
     @{ Name = 'a recycled parent number'; Descendants = '101,102'; Shell = '101'; Table = @(
         New-WalkProcess 500 100 'pwsh.exe' $walkStart.AddHours(-1)
         New-WalkProcess 600 500 'stale.exe' $walkStart.AddHours(-1).AddSeconds(1)
-        New-WalkProcess 100 600 'noctty.exe' $walkStart
+        New-WalkProcess 100 600 'termarchy.exe' $walkStart
         New-WalkProcess 103 101 'pwsh.exe' $walkStart.AddMilliseconds(500)
         New-WalkProcess 101 100 'cmd.exe' $walkStart.AddSeconds(1)
         New-WalkProcess 102 101 'conhost.exe' $walkStart.AddSeconds(2)
         New-WalkProcess 700 4 'other.exe' $walkStart.AddHours(-2)) }
     @{ Name = 'a parent cycle with one start time'; Descendants = '500,600'; Shell = '500'; Table = @(
-        New-WalkProcess 100 600 'noctty.exe' $walkStart
+        New-WalkProcess 100 600 'termarchy.exe' $walkStart
         New-WalkProcess 500 100 'cmd.exe' $walkStart
         New-WalkProcess 600 500 'stale.exe' $walkStart) }
     @{ Name = 'a child without a start time'; Descendants = '110'; Shell = '110'; Table = @(
-        New-WalkProcess 100 4 'noctty.exe' $walkStart
+        New-WalkProcess 100 4 'termarchy.exe' $walkStart
         New-WalkProcess 110 100 'cmd.exe' $null) }
 )
 $walkRunner = {

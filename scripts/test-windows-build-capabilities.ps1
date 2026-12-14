@@ -4,8 +4,8 @@ $ErrorActionPreference = "Stop"
 $fixtureRoot = Join-Path ([System.IO.Path]::GetTempPath()) "noctty-build-capabilities-$PID"
 $manifestPath = Join-Path $fixtureRoot "noctty-build-capabilities.json"
 $runtimeFiles = @(
-    "noctty.com",
-    "noctty.exe",
+    "termarchy.com",
+    "termarchy.exe",
     "noctty-terminal-handoff-proxy.dll"
 )
 
@@ -28,7 +28,7 @@ try {
         -Architecture "arm64" `
         -RuntimeFiles $runtimeFiles
 
-    Add-Content -LiteralPath (Join-Path $fixtureRoot "noctty.exe") -Value "mutated"
+    Add-Content -LiteralPath (Join-Path $fixtureRoot "termarchy.exe") -Value "mutated"
     $hashMismatchRejected = $false
     try {
         Assert-WindowsBuildCapabilitiesManifest `

@@ -205,7 +205,7 @@ function Compile-Helper([string]$Source,[string]$Exe,[IntPtr]$Job,[string]$Root)
 if(-not $Driver) {
     $Bin=(Resolve-Path -LiteralPath $Bin).Path; $Run=[IO.Path]::GetFullPath($Run)
     if(Test-Path -LiteralPath $Run) { throw 'Run directory must be new.' }
-    if(-not (Test-Path -LiteralPath (Join-Path $Bin 'noctty.exe'))) { throw 'Bin must contain a built noctty.exe.' }
+    if(-not (Test-Path -LiteralPath (Join-Path $Bin 'termarchy.exe'))) { throw 'Bin must contain a built termarchy.exe.' }
     [void](New-Item -ItemType Directory -Path $Run)
     $root=Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
     $compileJob=[HerdrMouse]::CreateOwnedJob()
@@ -319,7 +319,7 @@ $wezConfig=Join-Path $Run 'wezterm.lua'
   "  automatically_reload_config = false,","  window_close_confirmation = 'NeverPrompt',","  default_prog = { 'cmd.exe' },","  show_update_window = false,","}") |
     Set-Content -LiteralPath $wezConfig
 $env:WEZTERM_CONFIG_FILE=$wezConfig
-$nocttyExe=Join-Path $Bin 'noctty.exe'
+$nocttyExe=Join-Path $Bin 'termarchy.exe'
 $haveHerdr=Test-Path -LiteralPath $Herdr; $haveWezTerm=Test-Path -LiteralPath $WezTerm
 $script:apiCalls=0
 function Progress([string]$Text) { Add-Content -LiteralPath (Join-Path $Run 'progress.log') -Value ("{0} {1}" -f (Get-Date).ToString('HH:mm:ss.fff'),$Text) }

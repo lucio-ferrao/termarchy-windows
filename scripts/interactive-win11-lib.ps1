@@ -17,7 +17,7 @@ function Initialize-InteractiveWin11HostedIdentity {
     $staged = [IO.File]::ReadAllText((Join-Path $env:NOCTTY_GUI_HIDDEN_RUN 'staged.json')) | ConvertFrom-Json
     $dir = Split-Path -Parent $env:NOCTTY_GUI_HIDDEN_EXE
     $identity = @{}
-    foreach ($entry in @(@{ Key = 'app'; File = 'noctty.exe'; Hash = [string]$staged.exeSha256 }, @{ Key = 'cli'; File = 'noctty.com'; Hash = [string]$staged.cliSha256 })) {
+    foreach ($entry in @(@{ Key = 'app'; File = 'termarchy.exe'; Hash = [string]$staged.exeSha256 }, @{ Key = 'cli'; File = 'termarchy.com'; Hash = [string]$staged.cliSha256 })) {
         $path = Join-Path $dir $entry.File
         $before = [InteractiveWin11HostedLaunch]::Identity($path)
         $hash = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -539,7 +539,7 @@ function Get-InteractiveWin11MeasureRepoForExe {
     param([Parameter(Mandatory)] [string] $ExePath)
 
     $path = Get-InteractiveWin11NormalizedPath $ExePath
-    $match = [regex]::Match($path, '^(?<repo>.+)\\\.sandbox\\interactive-measure\\[0-9a-f]{40,64}\\prefix\\bin\\noctty\.exe$', [Text.RegularExpressions.RegexOptions]::IgnoreCase)
+    $match = [regex]::Match($path, '^(?<repo>.+)\\\.sandbox\\interactive-measure\\[0-9a-f]{40,64}\\prefix\\bin\\termarchy\.exe$', [Text.RegularExpressions.RegexOptions]::IgnoreCase)
     if (-not $match.Success) {
         throw 'Measurement mode requires the raw measurement prefix executable.'
     }
@@ -1093,7 +1093,7 @@ function Get-InteractiveWin11ExePath {
 
     if ($env:NOCTTY_GUI_HIDDEN_DESKTOP) { return [IO.Path]::GetFullPath($env:NOCTTY_GUI_HIDDEN_EXE) }
     if (Test-InteractiveWin11MeasureMode) { return Get-InteractiveWin11MeasureExePath -RepoRoot $RepoRoot }
-    return Get-InteractiveWin11NormalizedPath -Path (Join-Path $RepoRoot 'zig-out\bin\noctty.exe')
+    return Get-InteractiveWin11NormalizedPath -Path (Join-Path $RepoRoot 'zig-out\bin\termarchy.exe')
 }
 
 function Invoke-InteractiveWin11Build {
@@ -1183,7 +1183,7 @@ function Assert-InteractiveWin11ExeExists {
         Assert-InteractiveWin11MeasureBuild -RepoRoot $measureRepo -ExePath $ExePath
     }
     if (-not [System.IO.File]::Exists($ExePath)) {
-        throw "Missing noctty.exe at $ExePath"
+        throw "Missing termarchy.exe at $ExePath"
     }
     if ($AllowInboxConPty) { return }
     # A build that could not stage the bundled ConPTY still succeeds, and
@@ -1702,14 +1702,14 @@ function Get-InteractiveWin11LaunchAction {
             # Do not duplicate that full source walk inside leaf budgets.
             return 'launch'
         }
-        if ($NoBuild) { throw "Missing measurement noctty.exe at $resolvedExePath (-NoBuild)." }
+        if ($NoBuild) { throw "Missing measurement termarchy.exe at $resolvedExePath (-NoBuild)." }
         return 'build'
     }
 
     if ([System.IO.File]::Exists($resolvedExePath)) {
         if (Test-InteractiveWin11InputNewerThanBinary -ExePath $resolvedExePath -BuildInputs $BuildInputs) {
             if ($NoBuild) {
-                throw "noctty.exe at $resolvedExePath is older than the requested build inputs; rerun without -NoBuild or pass -Rebuild."
+                throw "termarchy.exe at $resolvedExePath is older than the requested build inputs; rerun without -NoBuild or pass -Rebuild."
             }
             return 'build'
         }
@@ -1717,7 +1717,7 @@ function Get-InteractiveWin11LaunchAction {
     }
 
     if ($NoBuild) {
-        throw "Missing noctty.exe at $resolvedExePath"
+        throw "Missing termarchy.exe at $resolvedExePath"
     }
 
     return 'build'

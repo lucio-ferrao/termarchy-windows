@@ -124,7 +124,7 @@ test "version ConPTY line names the bundled DLL or the fallback reason" {
     try writeConPty(&writer, .{ .source = .inbox, .dll_path = null, .fallback = error.NotFound });
     try std.testing.expectEqualStrings(
         conpty_label ++ "bundled (C:\\noctty\\conpty.dll)\n" ++
-            conpty_label ++ "inbox (conpty.dll is not next to noctty.exe)\n",
+            conpty_label ++ "inbox (conpty.dll is not next to termarchy.exe)\n",
         writer.buffered(),
     );
 }

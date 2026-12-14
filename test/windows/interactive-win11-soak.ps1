@@ -12,13 +12,13 @@ then judge the run with
   python -I ci/soak_judge.py <run> --min-minutes 480 --other-run <the night's other run>
 (-Minutes 120 and --min-minutes 120 for Phase 0a's runs: 60 minutes of warm-up and 60 judged; the judge refuses
 less). -Bin is a portable copy's directory: the packaged
-layout (noctty.exe with share\ inside it, as the portable ZIP extracts) or zig-out\bin with share\ beside it.
+layout (termarchy.exe with share\ inside it, as the portable ZIP extracts) or zig-out\bin with share\ beside it.
 
 What it does. The outer half (this process, on the user's desktop) copies -Bin into <run>\copy, places the
 `noctty.portable` marker beside the exe and the soak's config.ghostty, creates a private desktop and a
 kill-on-close job, and starts this script again as the driver on that desktop, inside the job, with
 LOCALAPPDATA, APPDATA, TEMP and TMP redirected into the run directory. The driver checks the copy's build mode
-through `noctty.exe +version` (the copy is never launched on a mismatch), turns on SEM_NOGPFAULTERRORBOX (which
+through `termarchy.exe +version` (the copy is never launched on a mismatch), turns on SEM_NOGPFAULTERRORBOX (which
 the copy inherits) inside a job that ends a process on an unhandled exception (DIE_ON_UNHANDLED_EXCEPTION, so
 a crash ends the process instead of waiting in a WER dialog even after something in the process has changed
 its error mode, which the hour runs measured), starts the copy with
@@ -585,7 +585,7 @@ function Invoke-SoakDriver {
     try {
         if ([SoakNative]::CurrentDesktopName() -cne $DesktopName) { throw 'The driver is not on its private desktop.' }
         $desktopPath = "WinSta0\$DesktopName"
-        $exe = Join-Path $Bin 'noctty.exe'
+        $exe = Join-Path $Bin 'termarchy.exe'
         $work = Join-Path $Run 'work'
         $runTsv = Join-Path $Run 'run.tsv'
         $samplesTsv = Join-Path $Run 'samples.tsv'
@@ -1077,11 +1077,11 @@ function Copy-CrashEvidence([string] $Copy, [string] $Mode, [string] $Destinatio
             [IO.File]::WriteAllText((Join-Path $Destination "wer\event-$($event.Id)-$($event.RecordId).xml"), $event.ToXml(), $script:Utf8)
         }
     }
-    # LocalDumps' default folder (real and redirected) and any configured DumpFolder, global or for noctty.exe
+    # LocalDumps' default folder (real and redirected) and any configured DumpFolder, global or for termarchy.exe
     # (read only, never changed).
     $dumpFolders = @((Join-Path $realLocal 'CrashDumps'), (Join-Path $Run 'localappdata\CrashDumps'))
     foreach ($key in @('HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps',
-                       'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\noctty.exe')) {
+                       'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\termarchy.exe')) {
         try {
             $folder = (Get-ItemProperty -LiteralPath $key -Name DumpFolder -ErrorAction Stop).DumpFolder
             if ($folder) { $dumpFolders += [Environment]::ExpandEnvironmentVariables($folder) }
@@ -1090,7 +1090,7 @@ function Copy-CrashEvidence([string] $Copy, [string] $Mode, [string] $Destinatio
     }
     foreach ($dumps in @($dumpFolders | Select-Object -Unique)) {
         # A dump carries the PID in its name; one older than the launch belongs to an earlier process that had it.
-        $dump = Join-Path $dumps "noctty.exe.$NocttyPid.dmp"
+        $dump = Join-Path $dumps "termarchy.exe.$NocttyPid.dmp"
         if ($NocttyPid -gt 0 -and (Test-Path -LiteralPath $dump) -and (Get-Item -LiteralPath $dump).LastWriteTimeUtc -ge $launchUtc) {
             [void](New-Item -ItemType Directory -Force -Path (Join-Path $Destination 'wer'))
             Copy-Item -LiteralPath $dump -Destination (Join-Path $Destination "wer\$(Split-Path -Leaf $dump)")
@@ -1105,7 +1105,7 @@ function Copy-CrashEvidence([string] $Copy, [string] $Mode, [string] $Destinatio
 
 function Invoke-SoakOuter {
     $Bin = (Resolve-Path -LiteralPath $Bin).Path
-    if (-not (Test-Path -LiteralPath (Join-Path $Bin 'noctty.exe') -PathType Leaf)) { throw '-Bin must hold noctty.exe.' }
+    if (-not (Test-Path -LiteralPath (Join-Path $Bin 'termarchy.exe') -PathType Leaf)) { throw '-Bin must hold termarchy.exe.' }
     if ($KillAtMinute -gt $Minutes) { throw '-KillAtMinute is past the planned minutes.' }
     if ($HangAtMinute -gt $Minutes) { throw '-HangAtMinute is past the planned minutes.' }
     if ($HangAt -eq 'resize' -and $HangAtMinute -gt 0 -and ($HangAtMinute -eq 1 -or $HangAtMinute % 10 -eq 0)) {
@@ -1220,7 +1220,7 @@ function Invoke-SoakOuter {
     if ($runRows.ContainsKey('launch')) {
         $mode = if ($runRows.ContainsKey('mode')) { $runRows['mode'][1] } else { 'portable' }
         try {
-            $wer = @(Copy-CrashEvidence $copy $mode (Join-Path $Run 'crash') (Join-Path $copy 'noctty.exe') ([long]$runRows['launch'][2]) ([int]$runRows['launch'][1]))
+            $wer = @(Copy-CrashEvidence $copy $mode (Join-Path $Run 'crash') (Join-Path $copy 'termarchy.exe') ([long]$runRows['launch'][2]) ([int]$runRows['launch'][1]))
         } catch {
             # Fail closed, keep what was copied, and still check the guards.
             $wer = @("crash collection failed: $($_.Exception.Message)")

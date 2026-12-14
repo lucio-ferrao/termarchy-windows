@@ -492,7 +492,7 @@ $releaseCommonScript = Join-Path $repoRoot 'scripts\common.ps1'
 $publishedReleaseVerifierScript = Join-Path $repoRoot 'scripts\verify-published-release.ps1'
 Assert-WorkflowContract `
     -Path $releaseCommonScript `
-    -Pattern "(?ms)function Get-WindowsSignedRuntimePayloads.*?noctty/noctty\.com.*?noctty/noctty\.exe.*?noctty/noctty-terminal-handoff-proxy\.dll" `
+    -Pattern "(?ms)function Get-WindowsSignedRuntimePayloads.*?noctty/termarchy\.com.*?noctty/termarchy\.exe.*?noctty/noctty-terminal-handoff-proxy\.dll" `
     -Description 'the shared signed-runtime payload list covers every PE noctty ships and signs'
 # Each PE in that list is signed in the one runtime staging loop: the portable
 # updaters require a pinned-publisher signature on every noctty-built payload

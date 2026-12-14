@@ -270,7 +270,7 @@ fn writeRegSz(hkey: HKEY, value_name: LPCWSTR, value: [:0]const u16) i32 {
     );
 }
 
-/// The icon file staged next to `noctty.exe` by `scripts/package-windows.ps1`
+/// The icon file staged next to `termarchy.exe` by `scripts/package-windows.ps1`
 /// (installer + portable ZIP) and by the `zig build` install step.
 pub const icon_file_name = "noctty.ico";
 
@@ -307,7 +307,7 @@ test "aumid sibling icon path sits next to the exe" {
     const testing = std.testing;
     const sep = std.fs.path.sep_str;
 
-    const exe_path = try std.mem.join(testing.allocator, sep, &.{ "C:", "Program Files", "noctty", "noctty.exe" });
+    const exe_path = try std.mem.join(testing.allocator, sep, &.{ "C:", "Program Files", "noctty", "termarchy.exe" });
     defer testing.allocator.free(exe_path);
     const expected = try std.mem.join(testing.allocator, sep, &.{ "C:", "Program Files", "noctty", "noctty.ico" });
     defer testing.allocator.free(expected);
@@ -324,7 +324,7 @@ test "aumid icon uri is absent when the sibling icon is missing" {
 
     const dir = try tmp.dir.realPathFileAlloc(std.testing.io, ".", testing.allocator);
     defer testing.allocator.free(dir);
-    const exe_path = try std.fs.path.join(testing.allocator, &.{ dir, "noctty.exe" });
+    const exe_path = try std.fs.path.join(testing.allocator, &.{ dir, "termarchy.exe" });
     defer testing.allocator.free(exe_path);
 
     // No noctty.ico yet: the caller must leave IconUri as it is.
@@ -431,7 +431,7 @@ test "portable and elevated copies register no toast activator" {
     try tmp.dir.writeFile(std.testing.io, .{ .sub_path = icon_file_name, .data = "ico" });
     const root = try tmp.dir.realPathFileAlloc(std.testing.io, ".", alloc);
     defer alloc.free(root);
-    const exe = try std.fs.path.join(alloc, &.{ root, "noctty.exe" });
+    const exe = try std.fs.path.join(alloc, &.{ root, "termarchy.exe" });
     defer alloc.free(exe);
     const custom_activator = std.unicode.utf8ToUtf16LeStringLiteral("CustomActivator");
 
@@ -485,7 +485,7 @@ test "aumid registration: installed copies always write, portable copies only cr
             try tmp.dir.createDir(std.testing.io, dir, .default_dir);
             try tmp.dir.writeFile(std.testing.io, .{ .sub_path = try std.fmt.bufPrint(&icon_buf, "{s}/{s}", .{ dir, icon_file_name }), .data = dir });
         }
-        exe.* = try std.fs.path.join(alloc, &.{ root, dir, "noctty.exe" });
+        exe.* = try std.fs.path.join(alloc, &.{ root, dir, "termarchy.exe" });
         icon.* = try siblingIconPath(alloc, exe.*);
     }
     defer for (exes, icons) |exe, icon| {

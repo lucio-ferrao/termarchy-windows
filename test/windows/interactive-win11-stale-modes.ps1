@@ -48,7 +48,7 @@ try {
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-if (-not $ExePath) { $ExePath = Join-Path $repoRoot 'zig-out\bin\noctty.exe' }
+if (-not $ExePath) { $ExePath = Join-Path $repoRoot 'zig-out\bin\termarchy.exe' }
 if (-not $RunRoot) { $RunRoot = Join-Path $repoRoot ('.zig-cache\pkg16\stale-modes-' + [guid]::NewGuid().ToString('N')) }
 if ($TimeoutSeconds -lt 1) { throw 'TimeoutSeconds must be positive.' }
 if ($Scenario -eq 'Paste' -and $Shells -contains 'pwsh') { throw 'Paste supports cmd only; use -Shells cmd.' }
@@ -365,8 +365,8 @@ class Fixture {
             $shell = $case.shell
             $caseRoot = Join-Path $RunRoot $case.name
             [void](New-Item -ItemType Directory -Path $caseRoot)
-            Copy-Item -LiteralPath $ExePath -Destination (Join-Path $caseRoot 'noctty.exe')
-            if ((Get-FileHash -LiteralPath (Join-Path $caseRoot 'noctty.exe')).Hash -ne $sourceEvidence.sha256) { throw 'Supplied executable changed while staging the matrix.' }
+            Copy-Item -LiteralPath $ExePath -Destination (Join-Path $caseRoot 'termarchy.exe')
+            if ((Get-FileHash -LiteralPath (Join-Path $caseRoot 'termarchy.exe')).Hash -ne $sourceEvidence.sha256) { throw 'Supplied executable changed while staging the matrix.' }
             foreach ($name in @('conpty.dll', 'OpenConsole.exe')) {
                 $path = Join-Path (Split-Path -Parent $ExePath) $name
                 if ($case.backend -eq 'Bundled' -and -not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Bundled control requires $name beside the supplied build." }
@@ -508,7 +508,7 @@ $env:APPDATA = Join-Path $RunRoot 'roaming'
 $env:GHOSTTY_RESOURCES_DIR = Join-Path $RunRoot 'share\ghostty'
 $shell = $Shells[0]
 $fixture = Join-Path $RunRoot 'mode-fixture.exe'
-$runExe = Join-Path $RunRoot 'noctty.exe'
+$runExe = Join-Path $RunRoot 'termarchy.exe'
 $checks = [Collections.Generic.List[string]]::new()
 $result = [ordered]@{ shell = $shell; scenario = $Scenario; parentCtrlC = $ParentCtrlC; conPty = $ConPty;
     inheritedCtrlCIgnore = [bool]$ExerciseInheritedCtrlCIgnore; controllerNormalized = $false;

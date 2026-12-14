@@ -982,7 +982,7 @@ try {
     }
     if (
         (-not $resolvedFirstDir.Equals($expectedCommandDir, [System.StringComparison]::OrdinalIgnoreCase)) -or
-        ($resolvedFirstName -notin @('noctty.com', 'noctty.exe'))
+        ($resolvedFirstName -notin @('termarchy.com', 'termarchy.exe'))
     ) {
         throw "live shell resolved unexpected first noctty command: $($resolved[0]) (expected same install dir as $exePath)"
     }

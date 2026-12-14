@@ -39,8 +39,8 @@ $zigOutBin = Join-Path $repoRoot "zig-out/bin"
 $buildCapabilitiesPath = Join-Path $zigOutBin "noctty-build-capabilities.json"
 # Paths under zig-out\bin, as in scripts/package-windows.ps1.
 $runtimeFiles = @(
-    "noctty.com",
-    "noctty.exe",
+    "termarchy.com",
+    "termarchy.exe",
     # Nothing under the retired name ghostty-vt.dll: v1.4.100 dropped the
     # placeholder the portable ZIP carried there, and zig-out\bin\ghostty-vt.dll,
     # the -Demit-lib-vt=true library, never ships

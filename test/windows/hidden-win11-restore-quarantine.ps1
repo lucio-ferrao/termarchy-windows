@@ -97,7 +97,7 @@ if (-not $Driver) {
     $Run = [IO.Path]::GetFullPath($Run)
     if (Test-Path -LiteralPath $Run) { throw 'Run directory must be new.' }
     $source = (Resolve-Path -LiteralPath $Bin).Path
-    if (-not (Test-Path -LiteralPath (Join-Path $source 'noctty.exe'))) { throw "No noctty.exe in $source." }
+    if (-not (Test-Path -LiteralPath (Join-Path $source 'termarchy.exe'))) { throw "No termarchy.exe in $source." }
     $before = Startup-Fingerprint
     $historyGuard = Start-WindowsHarnessHistoryGuard -Harness 'hidden-win11-restore-quarantine.ps1'
     $clipboardBefore = [HiddenLocal]::GetClipboardSequenceNumber()
@@ -178,7 +178,7 @@ function Ledger([string]$Dir) {
     throw "Ledger stayed unreadable: $path"
 }
 function Launch-Once([string]$Build,[string]$Dir,[int]$Index) {
-    $exe = Join-Path $Dir 'noctty.exe'
+    $exe = Join-Path $Dir 'termarchy.exe'
     $class = "noctty-test-pkg45-$([guid]::NewGuid().ToString('N').Substring(0,12))"
     $line = '"{0}" --config-file="{1}" --single-instance=false --class={2}' -f $exe,(Join-Path $Dir 'quarantine.ghostty'),$class
     $pi = [Rq]::Launch($exe,$line,$Dir,$Desktop,[IntPtr]::Zero)

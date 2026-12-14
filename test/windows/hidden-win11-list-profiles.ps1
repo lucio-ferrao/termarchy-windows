@@ -4,7 +4,7 @@ Hidden-desktop check of `noctty +list-profiles` (LIST-PROFILES) against a real p
 command reads the configuration and the environment it is given, lists the profiles with the order and
 the hidden state that configuration asks for (the picker's rules, `arrangeProfiles`, are unit-tested in
 windows_shell.zig), and never prints a command line, an environment value or a working directory.
-Run with -Bin <directory holding noctty.exe and noctty.com> and -Run <new evidence directory>.
+Run with -Bin <directory holding termarchy.exe and termarchy.com> and -Run <new evidence directory>.
 
 Fixture, all inside -Run:
   * a portable copy (`noctty.portable`) with a `config.ghostty` of three user profiles, one hidden, a
@@ -96,7 +96,7 @@ function Invoke-ListProfiles([string] $Name, [string] $Arguments, [string] $Log 
     $out = Join-Path $Run "$Name.out.txt"
     $err = Join-Path $Run "$Name.err.txt"
     if ($Log) { $env:GHOSTTY_LOG = $Log } else { Remove-Item -LiteralPath Env:GHOSTTY_LOG -ErrorAction Ignore }
-    $line = '"{0}" /d /c ""{1}" +list-profiles {2} > "{3}" 2> "{4}""' -f $env:ComSpec, (Join-Path $Bin 'noctty.com'), $Arguments, $out, $err
+    $line = '"{0}" /d /c ""{1}" +list-profiles {2} > "{3}" 2> "{4}""' -f $env:ComSpec, (Join-Path $Bin 'termarchy.com'), $Arguments, $out, $err
     $clock = [Diagnostics.Stopwatch]::StartNew()
     $pi = [HiddenLocal]::Spawn($env:ComSpec, $line, $Run, $desktop)
     $wait = [HiddenLocal]::WaitForSingleObject($pi.process, 60000)

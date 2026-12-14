@@ -61,7 +61,7 @@ $layout = $harness.Layout
 . (Join-Path $PSScriptRoot 'interactive-win11-stateful-lib.ps1')
 
 $exePath = Get-InteractiveWin11ExePath -RepoRoot $repoRoot
-$commandPath = Join-Path (Split-Path -Parent $exePath) 'noctty.com'
+$commandPath = Join-Path (Split-Path -Parent $exePath) 'termarchy.com'
 $shaderPath = Join-Path $PSScriptRoot 'fixtures\solid-magenta-shader.glsl'
 $configPath = Join-Path $layout.Temp 'interactive-win11-shaders.conf'
 $payloadPath = Join-Path $layout.Temp 'interactive-win11-shaders-payload.ps1'

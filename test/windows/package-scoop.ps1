@@ -62,35 +62,35 @@ try {
 
     # What the manifest already promised stays.
     if ($manifest.version -cne $Version) { throw 'Scoop manifest version does not match.' }
-    if ($manifest.bin -cne 'noctty.exe') { throw 'Scoop manifest bin must stay noctty.exe.' }
+    if ($manifest.bin -cne 'termarchy.exe') { throw 'Scoop manifest bin must stay termarchy.exe.' }
 
     $hookLines = @($manifest.pre_uninstall)
     if ($null -eq $manifest.pre_uninstall -or $hookLines.Count -eq 0) {
         throw 'The Scoop manifest has no pre_uninstall hook, so a Scoop uninstall leaves the default terminal registered to a folder that is gone.'
     }
     $hook = $hookLines -join "`n"
-    foreach ($expected in @("`$cmd -eq 'uninstall'", 'noctty.com', '+unregister-default-terminal', 'catch', '{33368C6F-D328-410C-B225-26DC9F12C728}', 'Get-Process')) {
+    foreach ($expected in @("`$cmd -eq 'uninstall'", 'termarchy.com', '+unregister-default-terminal', 'catch', '{33368C6F-D328-410C-B225-26DC9F12C728}', 'Get-Process')) {
         if (-not $hook.Contains($expected, [StringComparison]::Ordinal)) {
             throw "pre_uninstall is missing expected content: $expected"
         }
     }
     # The hook calls the console-subsystem shim: the GUI exe returns at once
     # and Scoop would delete the folder under the running unregister.
-    if (-not $hook.Contains("Join-Path `$dir 'noctty.com'", [StringComparison]::Ordinal)) {
-        throw 'pre_uninstall must call noctty.com, not the GUI noctty.exe.'
+    if (-not $hook.Contains("Join-Path `$dir 'termarchy.com'", [StringComparison]::Ordinal)) {
+        throw 'pre_uninstall must call termarchy.com, not the GUI termarchy.exe.'
     }
 
     # Run the hook the way Scoop does, as a script block that sees $cmd and
     # $dir. Nothing real is read or started: the registry value and the
     # process list come from stand-ins for Get-Item and Get-Process (functions
     # shadow cmdlets for the script block that runs below them), and the
-    # noctty.com that the hook would run is a text file, so reaching the call
+    # termarchy.com that the hook would run is a text file, so reaching the call
     # shows as one failure line and not reaching it leaves the output empty.
     $appsDir = Join-Path $appRoot 'apps\noctty'
     $versionDir = Join-Path $appsDir '1.0.0'
     $emptyVersionDir = Join-Path $appsDir '0.9.0'
     New-Item -ItemType Directory -Path $versionDir, $emptyVersionDir -Force | Out-Null
-    Set-Content -LiteralPath (Join-Path $versionDir 'noctty.com') -Value 'not an executable' -NoNewline
+    Set-Content -LiteralPath (Join-Path $versionDir 'termarchy.com') -Value 'not an executable' -NoNewline
 
     $block = [scriptblock]::Create($hook)
     function Invoke-Hook {
@@ -126,12 +126,12 @@ try {
         if ($Out.Trim()) { throw "${Label}: the hook should have done nothing, got: $Out" }
     }
 
-    $owned = '"{0}\noctty.exe"' -f $versionDir
+    $owned = '"{0}\termarchy.exe"' -f $versionDir
     # `scoop update` keeps the old version folder and the registration stays on
     # it; the uninstall that follows runs the hook for the newer folder.
-    $ownedByOlderVersion = '"{0}\noctty.exe"' -f $emptyVersionDir
-    $elsewhere = '"C:\Program Files\noctty\noctty.exe"'
-    $lookalike = '"{0}2\1.0.0\noctty.exe"' -f $appsDir
+    $ownedByOlderVersion = '"{0}\termarchy.exe"' -f $emptyVersionDir
+    $elsewhere = '"C:\Program Files\noctty\termarchy.exe"'
+    $lookalike = '"{0}2\1.0.0\termarchy.exe"' -f $appsDir
 
     Assert-Reaches 'uninstall of the registered copy' (Invoke-Hook -Command 'uninstall' -Dir $versionDir -Registered $owned)
     Assert-Reaches 'uninstall after an update, registration on an older version folder' (Invoke-Hook -Command 'uninstall' -Dir $versionDir -Registered $ownedByOlderVersion)
@@ -140,8 +140,8 @@ try {
     Assert-Silent 'scoop update' (Invoke-Hook -Command 'update' -Dir $versionDir -Registered $owned)
     Assert-Silent 'a registration of another copy' (Invoke-Hook -Command 'uninstall' -Dir $versionDir -Registered $elsewhere)
     Assert-Silent 'no registration' (Invoke-Hook -Command 'uninstall' -Dir $versionDir -Registered $null)
-    Assert-Silent 'a copy still running (Scoop refuses the uninstall after this hook)' (Invoke-Hook -Command 'uninstall' -Dir $versionDir -Registered $owned -RunningPaths @((Join-Path $appsDir 'current\noctty.exe')))
-    Assert-Silent 'a version folder without noctty.com' (Invoke-Hook -Command 'uninstall' -Dir $emptyVersionDir -Registered ('"{0}\noctty.exe"' -f $emptyVersionDir))
+    Assert-Silent 'a copy still running (Scoop refuses the uninstall after this hook)' (Invoke-Hook -Command 'uninstall' -Dir $versionDir -Registered $owned -RunningPaths @((Join-Path $appsDir 'current\termarchy.exe')))
+    Assert-Silent 'a version folder without termarchy.com' (Invoke-Hook -Command 'uninstall' -Dir $emptyVersionDir -Registered ('"{0}\termarchy.exe"' -f $emptyVersionDir))
 
     Write-Host "Scoop manifest validation: PASS (version=$Version, architecture=$Architecture)"
 }

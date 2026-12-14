@@ -1,6 +1,6 @@
 #requires -Version 7.0
 <#
-Ephemeral-runner `-Embedding` lifecycle (PKG-76, G050). Windows starts `noctty.exe -Embedding` to hand it a
+Ephemeral-runner `-Embedding` lifecycle (PKG-76, G050). Windows starts `termarchy.exe -Embedding` to hand it a
 delegated console (windows.md, "Default terminal"). This starts the same process with nothing to
 hand it and checks what an idle handoff server does to a user's data:
 
@@ -19,7 +19,7 @@ It never changes the delegation registry, registers a COM class in the registry,
 handoff. Journeys that need a delegation change (show state, title, elevated consoles, unregister
 residue) are not covered here; they need a machine that can be restored.
 
-Run with -Bin <directory holding noctty.exe and its sibling files> -Run <new evidence directory>. The
+Run with -Bin <directory holding termarchy.exe and its sibling files> -Run <new evidence directory>. The
 binary must carry the measurement AUMID unless -AllowProductAumid is given (an ephemeral CI runner).
 Before any launch, the delegation guard must pass: this refuses to run while HKCU Console\%%Startup
 selects noctty as DelegationTerminal, because the real COM handoff CLSID is shared even by a
@@ -46,7 +46,7 @@ Assert-HiddenRunner
 Assert-EmbeddingDelegationSafe
 
 if (-not $Driver) {
-    Assert-MeasureAumid (Join-Path (Resolve-Path -LiteralPath $Bin).Path 'noctty.exe') -AllowProductAumid:$AllowProductAumid
+    Assert-MeasureAumid (Join-Path (Resolve-Path -LiteralPath $Bin).Path 'termarchy.exe') -AllowProductAumid:$AllowProductAumid
     $extra = @(); if ($AllowProductAumid) { $extra += '-AllowProductAumid' }; if ($NegativeControl) { $extra += '-NegativeControl' }
     if ($Renderer) { $extra += @('-Renderer', $Renderer) }
     Invoke-HiddenDriver -Script $PSCommandPath -Bin $Bin -Run $Run -TimeoutSeconds $DriverTimeoutSeconds -ExtraArguments $extra -Label 'Hidden embedding idle'

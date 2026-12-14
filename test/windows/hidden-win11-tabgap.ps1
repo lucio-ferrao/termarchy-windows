@@ -30,7 +30,7 @@ $ErrorActionPreference='Stop'
 # Reuse the executable-byte identity check, including its HiddenWin helper.
 # Dot-sourcing only defines helpers; the hosted launcher is never invoked.
 . (Join-Path $PSScriptRoot 'hidden-win11-lib.ps1')
-Assert-MeasureAumid (Join-Path $Bin 'noctty.exe')
+Assert-MeasureAumid (Join-Path $Bin 'termarchy.exe')
 Add-Type @'
 using System;
 using System.Collections.Generic;
@@ -143,7 +143,7 @@ function Launch-Case([string]$Name,[string]$Decoration,$Monitor,[bool]$AddTab=$t
     foreach($n in @('localappdata','appdata')){[void](New-Item -ItemType Directory -Path (Join-Path $root $n))}
     $config=Join-Path $dir 'tabgap.ghostty'
     @('command = cmd.exe /d /k','shell-integration = none','single-instance = false',"class = noctty-test-tabgap-$([guid]::NewGuid().ToString('N'))",'window-save-state = never','confirm-close-surface = false','window-show-tab-bar = always',"window-decoration = $Decoration",'clipboard-read = deny','clipboard-write = deny','copy-on-select = false','keybind = f11=toggle_fullscreen','keybind = f10=toggle_quick_terminal','quick-terminal-autohide = false','quick-terminal-animation-duration = 0','quick-terminal-keyboard-interactivity = on-demand') | Set-Content -LiteralPath $config
-    $exe=Join-Path $dir 'noctty.exe'; $oldLocal=$env:LOCALAPPDATA;$oldRoaming=$env:APPDATA
+    $exe=Join-Path $dir 'termarchy.exe'; $oldLocal=$env:LOCALAPPDATA;$oldRoaming=$env:APPDATA
     try{
         $env:LOCALAPPDATA=Join-Path $root 'localappdata';$env:APPDATA=Join-Path $root 'appdata'
         $pi=[HiddenLocal]::Spawn($exe,('"{0}" --config-file="{1}" --single-instance=false' -f $exe,$config),$dir,"WinSta0\$DesktopName")

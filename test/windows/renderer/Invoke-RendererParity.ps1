@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [string]$Binary = (Join-Path $PSScriptRoot '..\..\..\zig-out\bin\noctty.exe'),
+    [string]$Binary = (Join-Path $PSScriptRoot '..\..\..\zig-out\bin\termarchy.exe'),
     [string]$OutputDirectory = (Join-Path $PSScriptRoot 'artifacts'),
     [string]$ExpectedProfileHash = '',
     [string]$ExpectedProfileMtime = '',
@@ -99,8 +99,8 @@ function Invoke-Case([string]$Label, [string]$Backend, [hashtable]$ExtraEnvironm
     $run = Join-Path $OutputDirectory $Label
     $bin = Join-Path $run 'bin'
     [void](New-Item -ItemType Directory -Path $bin)
-    Copy-Item -LiteralPath $Binary -Destination (Join-Path $bin 'noctty.exe')
-    if ((Get-FileHash -LiteralPath (Join-Path $bin 'noctty.exe')).Hash -ne $result.binarySHA256) { throw 'Source binary changed during this batch.' }
+    Copy-Item -LiteralPath $Binary -Destination (Join-Path $bin 'termarchy.exe')
+    if ((Get-FileHash -LiteralPath (Join-Path $bin 'termarchy.exe')).Hash -ne $result.binarySHA256) { throw 'Source binary changed during this batch.' }
     $share = Join-Path (Split-Path (Split-Path $Binary)) 'share'
     if (Test-Path -LiteralPath $share) { Copy-Item -LiteralPath $share -Destination $run -Recurse }
     Set-Content -LiteralPath (Join-Path $bin 'noctty.portable') -Value 'isolated renderer verification'
@@ -150,7 +150,7 @@ function Invoke-Case([string]$Label, [string]$Backend, [hashtable]$ExtraEnvironm
     }
     $case = [ordered]@{ label = $Label; requested = $Backend; portable = $true; appDataRedirected = $true }
     try {
-        $nativeProcess = [RendererNative]::Launch((Join-Path $bin 'noctty.exe'), $bin, $DesktopName, $environment, (Join-Path $run 'stderr.txt'))
+        $nativeProcess = [RendererNative]::Launch((Join-Path $bin 'termarchy.exe'), $bin, $DesktopName, $environment, (Join-Path $run 'stderr.txt'))
         try { $proc = Get-Process -Id $nativeProcess.pid } catch {
             $exitCode=0; [void][RendererNative]::GetExitCodeProcess($nativeProcess.process,[ref]$exitCode)
             throw "App exited before fixture: $exitCode"
@@ -806,10 +806,10 @@ function Invoke-Case([string]$Label, [string]$Backend, [hashtable]$ExtraEnvironm
             $proc.Refresh()
             if (!$proc.HasExited) {
                 $live = Get-Process -Id $proc.Id -ErrorAction Ignore
-                if ($live -and $live.StartTime -eq $identity -and $live.Path -eq (Join-Path $bin 'noctty.exe')) {
+                if ($live -and $live.StartTime -eq $identity -and $live.Path -eq (Join-Path $bin 'termarchy.exe')) {
                     if ($hostWindow -ne [IntPtr]::Zero) { [void][RendererNative]::PostMessageW($hostWindow, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) }
                     $case.teardown = 'graceful'
-                    if (!$proc.WaitForExit(5000)) { $proc.Refresh(); $live = Get-Process -Id $proc.Id -ErrorAction Ignore; if ($live -and $live.StartTime -eq $identity -and $live.Path -eq (Join-Path $bin 'noctty.exe')) { Stop-Process -Id $proc.Id; $proc.WaitForExit(); $case.teardown = 'forced' } }
+                    if (!$proc.WaitForExit(5000)) { $proc.Refresh(); $live = Get-Process -Id $proc.Id -ErrorAction Ignore; if ($live -and $live.StartTime -eq $identity -and $live.Path -eq (Join-Path $bin 'termarchy.exe')) { Stop-Process -Id $proc.Id; $proc.WaitForExit(); $case.teardown = 'forced' } }
                 } else { throw 'App PID identity changed; cleanup refused.' }
             }
             $proc.Dispose()

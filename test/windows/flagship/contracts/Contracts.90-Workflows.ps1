@@ -1694,15 +1694,15 @@ $saveSettingsRows = @(
     @{ Name = 'a dotless i inside -Embedding'; Arguments = $toastQuietPair + @("-Embedd$([char]0x0131)ng", '--app-notifications=true'); Expected = 'False True True' },
     @{ Name = 'a Kelvin sign inside a list'; Arguments = $toastQuietPair + @("--app-notifications=no-clipboard-copy,no-config-reload$([char]0x212A)"); Expected = 'False False False' }
 )
-$saveLaunchLine = '"C:\Program Files\noctty\noctty.exe" --linux-cgroup=always --linux-cgroup-hard-fail=true --windows-job-object-kill-on-close=true --single-instance=false --class=noctty-accessibility-settings-save-0123 --command=cmd.exe'
+$saveLaunchLine = '"C:\Program Files\noctty\termarchy.exe" --linux-cgroup=always --linux-cgroup-hard-fail=true --windows-job-object-kill-on-close=true --single-instance=false --class=noctty-accessibility-settings-save-0123 --command=cmd.exe'
 $saveQuietLine = "$saveLaunchLine --app-notifications=false --desktop-notifications=false"
 $saveVerdictRows = @(
     @{ Name = 'the clean case (Zig)'; Line = $saveQuietLine; Expected = 'quiet' },
-    @{ Name = 'an unquoted program name'; Line = 'C:\noctty\noctty.exe --app-notifications=false --desktop-notifications=false'; Expected = 'quiet' },
-    @{ Name = 'runs of spaces'; Line = 'noctty.exe   --app-notifications=false    --desktop-notifications=false  '; Expected = 'quiet' },
+    @{ Name = 'an unquoted program name'; Line = 'C:\noctty\termarchy.exe --app-notifications=false --desktop-notifications=false'; Expected = 'quiet' },
+    @{ Name = 'runs of spaces'; Line = 'termarchy.exe   --app-notifications=false    --desktop-notifications=false  '; Expected = 'quiet' },
     @{ Name = 'a leading space (an empty program name)'; Line = ' --desktop-notifications=true --app-notifications=false --desktop-notifications=false'; Expected = 'quiet' },
-    @{ Name = 'a quoted name with more after it'; Line = '"C:\noctty\noctty.exe"x --app-notifications=false --desktop-notifications=false'; Expected = 'quiet' },
-    @{ Name = 'a program name outside ASCII'; Line = "`"C:\n$([char]0x00F6)ctty\noctty.exe`" --app-notifications=false --desktop-notifications=false"; Expected = 'quiet' },
+    @{ Name = 'a quoted name with more after it'; Line = '"C:\noctty\termarchy.exe"x --app-notifications=false --desktop-notifications=false'; Expected = 'quiet' },
+    @{ Name = 'a program name outside ASCII'; Line = "`"C:\n$([char]0x00F6)ctty\termarchy.exe`" --app-notifications=false --desktop-notifications=false"; Expected = 'quiet' },
     @{ Name = 'an override before the flags'; Line = "$saveLaunchLine --app-notifications=true --app-notifications=false --desktop-notifications=false"; Expected = 'quiet' },
     @{ Name = 'an override after the flags'; Line = "$saveQuietLine --app-notifications=true"; Expected = 'it leaves the clipboard-copy notice, config-reload notifications on' },
     @{ Name = 'an empty desktop value after the flags'; Line = "$saveQuietLine --desktop-notifications="; Expected = 'it leaves desktop-notifications on' },
@@ -1714,7 +1714,7 @@ $saveVerdictRows = @(
     @{ Name = 'no flags'; Line = $saveLaunchLine; Expected = 'it leaves desktop-notifications, the clipboard-copy notice, config-reload notifications on' },
     @{ Name = 'an empty command line'; Line = ''; Expected = 'its command line could not be read' },
     @{ Name = 'no command line'; Line = $null; Expected = 'its command line could not be read' },
-    @{ Name = 'an unclosed program name'; Line = '"noctty.exe --app-notifications=false --desktop-notifications=false'; Expected = 'its program name is not closed' },
+    @{ Name = 'an unclosed program name'; Line = '"termarchy.exe --app-notifications=false --desktop-notifications=false'; Expected = 'its program name is not closed' },
     @{ Name = 'a quote inside an unquoted program name (Zig)'; Line = 'C:\x"y --app-notifications=false --desktop-notifications=false'; Expected = 'its program name is not closed' },
     @{ Name = 'a NUL in the program name'; Line = "noctty$([char]0).exe --app-notifications=false --desktop-notifications=false"; Expected = 'its command line holds a NUL' },
     # PWSH-CEQ-ICU, Opus's round-5 cases among them.
@@ -1819,7 +1819,7 @@ try {
         if ($toastCase.Fails -ne ($null -ne $toastError)) {
             throw "Assert-AccessibilitySaveLaunchQuiet $(if ($toastCase.Fails) { 'let through' } else { 'stopped' }) $($toastCase.Name)."
         }
-        if ($null -ne $toastError -and ($toastError.Contains($toastMarker) -or $toastError.Contains('noctty.exe') -or
+        if ($null -ne $toastError -and ($toastError.Contains($toastMarker) -or $toastError.Contains('termarchy.exe') -or
                 -not $toastError.StartsWith('The contract probe did not start with every notification off: ', [StringComparison]::Ordinal))) {
             throw "Assert-AccessibilitySaveLaunchQuiet's error on $($toastCase.Name) is not the bare verdict."
         }
@@ -1866,10 +1866,10 @@ try {
             @{ Name = 'no XDG_CONFIG_HOME'; Files = @{}; Empty = $true; Fails = $true; NoHome = $true },
             @{ Name = 'another saved file than the environment reads'; Files = @{}; Empty = $true; Fails = $true; Elsewhere = $true },
             @{ Name = 'a save with its terminal window open'; Files = @{ 'noctty\config.ghostty' = 'template' }; Empty = $false; Fails = $false; HostOpen = $true },
-            @{ Name = 'a build folder with no portable marker'; Files = @{ 'bin\noctty.exe' = $saveAscii.GetBytes('MZ') }; Empty = $true; Fails = $false; Exe = 'bin\noctty.exe' },
-            @{ Name = 'noctty.portable beside the exe (Opus L2, round 6)'; Files = @{ 'bin\noctty.exe' = $saveAscii.GetBytes('MZ'); 'bin\noctty.portable' = $saveAscii.GetBytes("`n") }; Empty = $true; Fails = $true; Exe = 'bin\noctty.exe' },
-            @{ Name = 'portable.txt beside the exe'; Files = @{ 'bin\noctty.exe' = $saveAscii.GetBytes('MZ'); 'bin\portable.txt' = $saveAscii.GetBytes("`n") }; Empty = $true; Fails = $true; Exe = 'bin\noctty.exe' },
-            @{ Name = 'config.ghostty beside the exe'; Files = @{ 'bin\noctty.exe' = $saveAscii.GetBytes('MZ'); 'bin\config.ghostty' = $saveAscii.GetBytes("`n") }; Empty = $true; Fails = $true; Exe = 'bin\noctty.exe' },
+            @{ Name = 'a build folder with no portable marker'; Files = @{ 'bin\termarchy.exe' = $saveAscii.GetBytes('MZ') }; Empty = $true; Fails = $false; Exe = 'bin\termarchy.exe' },
+            @{ Name = 'noctty.portable beside the exe (Opus L2, round 6)'; Files = @{ 'bin\termarchy.exe' = $saveAscii.GetBytes('MZ'); 'bin\noctty.portable' = $saveAscii.GetBytes("`n") }; Empty = $true; Fails = $true; Exe = 'bin\termarchy.exe' },
+            @{ Name = 'portable.txt beside the exe'; Files = @{ 'bin\termarchy.exe' = $saveAscii.GetBytes('MZ'); 'bin\portable.txt' = $saveAscii.GetBytes("`n") }; Empty = $true; Fails = $true; Exe = 'bin\termarchy.exe' },
+            @{ Name = 'config.ghostty beside the exe'; Files = @{ 'bin\termarchy.exe' = $saveAscii.GetBytes('MZ'); 'bin\config.ghostty' = $saveAscii.GetBytes("`n") }; Empty = $true; Fails = $true; Exe = 'bin\termarchy.exe' },
             @{ Name = 'a save with its terminal window closed (CodeRabbit)'; Files = @{ 'noctty\config.ghostty' = 'template' }; Empty = $false; Fails = $true; HostOpen = $false }
         )) {
         $saveCaseRoot = Join-Path $saveSandboxRoot "$([Guid]::NewGuid().ToString('N'))\$saveUnicodeDirectory"
@@ -1910,7 +1910,7 @@ try {
     $saveDuplicate = [Collections.Generic.Dictionary[string, string]]::new([StringComparer]::Ordinal)
     $saveDuplicate['XDG_CONFIG_HOME'] = 'A'
     $saveDuplicate['Xdg_Config_Home'] = 'B'
-    $saveMissing = Join-Path $repoRoot 'zig-out\no-such-dir\no-such-noctty.exe'
+    $saveMissing = Join-Path $repoRoot 'zig-out\no-such-dir\no-such-termarchy.exe'
     $saveBefore = [System.Environment]::GetEnvironmentVariable('XDG_CONFIG_HOME', [System.EnvironmentVariableTarget]::Process)
     $toastError = $null
     try { $null = Start-AccessibilityProcessWithEnvironment -FilePath $saveMissing -ArgumentList @('x') -WorkingDirectory $repoRoot -EnvironmentVariables $saveDuplicate -RedirectStandardOutput $saveMissing -RedirectStandardError $saveMissing }
@@ -2951,7 +2951,7 @@ Invoke-ContractTable -Contracts @(
         Content = {
             (Get-YamlStepBlock -Content $testWorkflowText -Name 'Verify default source-build shader mode' -Source $testWorkflow)
         }
-        Pattern = '(?ms)noctty\.com \+version.*?Build Config.*?custom shaders: disabled'
+        Pattern = '(?ms)termarchy\.com \+version.*?Build Config.*?custom shaders: disabled'
         Kind = 'Text'
         Description = 'default source build executes the CLI and reports custom shaders disabled'
     }

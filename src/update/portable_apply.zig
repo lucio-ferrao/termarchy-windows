@@ -123,7 +123,7 @@ pub fn isSafeZipEntryPath(path: []const u8) bool {
 /// unmanaged file, and one listed here but never staged makes apply fail as an
 /// incomplete payload, so the two lists have to stay equal.
 pub const managed_entries = [_][]const u8{
-    "noctty.com",
+    "termarchy.com",
     "ghostty-vt.dll",
     "noctty-terminal-handoff-proxy.dll",
     // Microsoft's bundled ConPTY pair. These are the only payload PEs noctty
@@ -138,7 +138,7 @@ pub const managed_entries = [_][]const u8{
     "share",
     // Replace the executable last so an interrupted transaction always leaves
     // a launchable old or new preflight entrypoint.
-    "noctty.exe",
+    "termarchy.exe",
 };
 
 /// Managed entries noctty no longer needs in a payload. A payload may leave
@@ -157,7 +157,7 @@ pub const managed_entries = [_][]const u8{
 /// `portable_zip_carries_legacy_entries` says it no longer does.
 pub const retired_entries = [_][]const u8{
     // The name of libghostty-vt 0.1.0, the pre-1.0 C ABI, which is also the
-    // name upstream's libghostty-vt 1.0 DLL uses. noctty.exe does not import
+    // name upstream's libghostty-vt 1.0 DLL uses. termarchy.exe does not import
     // it, and from v1.4.100 the portable ZIP carries nothing under it.
     "ghostty-vt.dll",
 };
@@ -173,7 +173,7 @@ pub fn isRetiredEntry(name: []const u8) bool {
 /// (their `managed_entries`). Frozen: an older copy updates only to a release
 /// whose portable ZIP holds every one of these.
 const legacy_updater_required_entries = [_][]const u8{
-    "noctty.com",
+    "termarchy.com",
     "ghostty-vt.dll",
     "noctty-terminal-handoff-proxy.dll",
     "conpty.dll",
@@ -184,7 +184,7 @@ const legacy_updater_required_entries = [_][]const u8{
     "README.md",
     "noctty.ico",
     "share",
-    "noctty.exe",
+    "termarchy.exe",
 };
 
 /// A payload has every managed entry except, possibly, retired ones.
@@ -222,9 +222,9 @@ test "portable payload entry access errors other than not-found are incomplete, 
         error.Unexpected,
     }) |err| {
         try std.testing.expectError(error.IncompletePortablePayload, payloadEntryAbsent(err, "ghostty-vt.dll"));
-        try std.testing.expectError(error.IncompletePortablePayload, payloadEntryAbsent(err, "noctty.com"));
+        try std.testing.expectError(error.IncompletePortablePayload, payloadEntryAbsent(err, "termarchy.com"));
     }
-    try std.testing.expectError(error.IncompletePortablePayload, payloadEntryAbsent(error.FileNotFound, "noctty.com"));
+    try std.testing.expectError(error.IncompletePortablePayload, payloadEntryAbsent(error.FileNotFound, "termarchy.com"));
 }
 
 // Test-only drift guard for the literal foreach lists in both manifest scripts.
@@ -271,7 +271,7 @@ test "portable managed entries match both PowerShell manifest script sets" {
         defer alloc.free(script);
         try expectScriptManagedEntries(script);
     }
-    try std.testing.expectEqualStrings("noctty.exe", managed_entries[managed_entries.len - 1]);
+    try std.testing.expectEqualStrings("termarchy.exe", managed_entries[managed_entries.len - 1]);
 }
 
 test "portable managed script list parser rejects missing extra and duplicate entries" {
@@ -280,7 +280,7 @@ test "portable managed script list parser rejects missing extra and duplicate en
     // The script order deliberately differs from replacement order, and both
     // quote styles are accepted without evaluating any PowerShell.
     const tail =
-        \\    "noctty.exe",
+        \\    "termarchy.exe",
         \\    'ghostty-vt.dll',
         \\    'noctty-terminal-handoff-proxy.dll',
         \\    'conpty.dll',
@@ -293,11 +293,11 @@ test "portable managed script list parser rejects missing extra and duplicate en
         \\    'share'
         \\
     ;
-    const entries = "    'noctty.com',\n" ++ tail;
+    const entries = "    'termarchy.com',\n" ++ tail;
     try expectScriptManagedEntries(prefix ++ entries ++ suffix);
     try std.testing.expectError(error.MissingManagedRootEntry, expectScriptManagedEntries(prefix ++ tail ++ suffix));
     try std.testing.expectError(error.UnexpectedManagedRootEntry, expectScriptManagedEntries(prefix ++ "    'extra.txt',\n" ++ entries ++ suffix));
-    try std.testing.expectError(error.DuplicateManagedRootEntry, expectScriptManagedEntries(prefix ++ "    'noctty.com',\n" ++ entries ++ suffix));
+    try std.testing.expectError(error.DuplicateManagedRootEntry, expectScriptManagedEntries(prefix ++ "    'termarchy.com',\n" ++ entries ++ suffix));
     try std.testing.expectError(error.ManagedRootListMissing, expectScriptManagedEntries(""));
     try std.testing.expectError(error.InvalidManagedRootList, expectScriptManagedEntries(prefix ++ "    $dynamicName\n" ++ suffix));
 }
@@ -589,7 +589,7 @@ test "portable payload keeps retired entries while older updaters require them" 
         for (managed_entries) |managed| {
             if (std.mem.eql(u8, entry, managed)) break;
         } else return error.RetiredEntryNotManaged;
-        try std.testing.expect(!std.mem.eql(u8, entry, "noctty.exe"));
+        try std.testing.expect(!std.mem.eql(u8, entry, "termarchy.exe"));
         try std.testing.expect(!std.mem.eql(u8, entry, "share"));
     }
 
@@ -1047,7 +1047,7 @@ fn verifyBackupManifest(
     if (restore_root) |root| {
         for (managed_entries) |managed_entry| {
             if (std.mem.eql(u8, managed_entry, "share") or
-                std.mem.eql(u8, managed_entry, "noctty.exe")) continue;
+                std.mem.eql(u8, managed_entry, "termarchy.exe")) continue;
             const key = try std.ascii.allocLowerString(alloc, managed_entry);
             defer alloc.free(key);
             if (seen.contains(key)) continue;
@@ -1276,7 +1276,7 @@ test "portable update preserves complete backup across interrupted retry" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     try tmp.dir.createDirPath(std.testing.io, "install/share");
-    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "install/noctty.com", .data = "old" });
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "install/termarchy.com", .data = "old" });
     try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "install/share/resource theme.txt", .data = "old-resource" });
 
     const root = try tmp.dir.realPathFileAlloc(std.testing.io, ".", alloc);
@@ -1287,10 +1287,10 @@ test "portable update preserves complete backup across interrupted retry" {
     defer alloc.free(backup_root);
 
     try prepareBackup(alloc, install_root, backup_root);
-    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "install/noctty.com", .data = "mixed" });
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "install/termarchy.com", .data = "mixed" });
     try prepareBackup(alloc, install_root, backup_root);
 
-    const backed_up = try tmp.dir.readFileAlloc(std.testing.io, "backup/noctty.com", alloc, .limited(16));
+    const backed_up = try tmp.dir.readFileAlloc(std.testing.io, "backup/termarchy.com", alloc, .limited(16));
     defer alloc.free(backed_up);
     try std.testing.expectEqualStrings("old", backed_up);
 }
@@ -1300,7 +1300,7 @@ test "portable rollback removes new-only managed files without deleting user dat
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     try tmp.dir.createDirPath(std.testing.io, "install/share");
-    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "install/noctty.com", .data = "old" });
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "install/termarchy.com", .data = "old" });
     try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "install/share/resource theme.txt", .data = "old-resource" });
     try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "install/user-data.txt", .data = "keep" });
 
@@ -1313,13 +1313,13 @@ test "portable rollback removes new-only managed files without deleting user dat
     const displaced_root = try std.fs.path.join(alloc, &.{ root, "displaced" });
     defer alloc.free(displaced_root);
     try prepareBackup(alloc, install_root, backup_root);
-    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "install/noctty.com", .data = "new" });
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "install/termarchy.com", .data = "new" });
     try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "install/share/resource theme.txt", .data = "new-resource" });
     try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "install/share/new-only.ps1", .data = "new-only share" });
     try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "install/LICENSE", .data = "new-only" });
 
     try rollback(alloc, install_root, backup_root, displaced_root);
-    const restored = try tmp.dir.readFileAlloc(std.testing.io, "install/noctty.com", alloc, .limited(16));
+    const restored = try tmp.dir.readFileAlloc(std.testing.io, "install/termarchy.com", alloc, .limited(16));
     defer alloc.free(restored);
     try std.testing.expectEqualStrings("old", restored);
     const restored_resource = try tmp.dir.readFileAlloc(std.testing.io, "install/share/resource theme.txt", alloc, .limited(32));
@@ -1337,7 +1337,7 @@ test "portable rollback renames displaced share tree back exactly" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     try tmp.dir.createDirPath(std.testing.io, "install/share/shell-integration");
-    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "install/noctty.com", .data = "old executable" });
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "install/termarchy.com", .data = "old executable" });
     try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "install/share/old-only.ps1", .data = "old only" });
     try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "install/share/shared.ps1", .data = "old shared" });
     try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "install/user-data.txt", .data = "keep" });
@@ -1355,12 +1355,12 @@ test "portable rollback renames displaced share tree back exactly" {
     try tmp.dir.createDirPath(std.testing.io, "displaced");
     try tmp.dir.rename("install/share", tmp.dir, "displaced/share", std.testing.io);
     try tmp.dir.createDirPath(std.testing.io, "install/share");
-    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "install/noctty.com", .data = "new executable" });
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "install/termarchy.com", .data = "new executable" });
     try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "install/share/shared.ps1", .data = "new shared" });
     try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "install/share/new-only.ps1", .data = "new only" });
 
     try rollback(alloc, install_root, backup_root, displaced_root);
-    const restored_executable = try tmp.dir.readFileAlloc(std.testing.io, "install/noctty.com", alloc, .limited(32));
+    const restored_executable = try tmp.dir.readFileAlloc(std.testing.io, "install/termarchy.com", alloc, .limited(32));
     defer alloc.free(restored_executable);
     try std.testing.expectEqualStrings("old executable", restored_executable);
     const restored_old_only = try tmp.dir.readFileAlloc(std.testing.io, "install/share/old-only.ps1", alloc, .limited(32));
@@ -1402,7 +1402,7 @@ test "portable payload check requires every managed entry except a retired one" 
     defer tmp.cleanup();
     try writeTestPayload(tmp.dir, "full", &.{});
     try writeTestPayload(tmp.dir, "without-retired", &retired_entries);
-    try writeTestPayload(tmp.dir, "without-com", &.{"noctty.com"});
+    try writeTestPayload(tmp.dir, "without-com", &.{"termarchy.com"});
     try writeTestPayload(tmp.dir, "without-share", &.{"share"});
 
     const root = try tmp.dir.realPathFileAlloc(std.testing.io, ".", alloc);
@@ -1430,8 +1430,8 @@ test "portable swap removes a retired file the payload leaves out, and rollback 
     // An install from a release that still shipped ghostty-vt.dll, with the
     // user's own files beside it.
     try tmp.dir.createDirPath(std.testing.io, "install/share");
-    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "install/noctty.exe", .data = "old exe" });
-    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "install/noctty.com", .data = "old com" });
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "install/termarchy.exe", .data = "old exe" });
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "install/termarchy.com", .data = "old com" });
     try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "install/ghostty-vt.dll", .data = "old vt" });
     try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "install/share/theme.txt", .data = "old share" });
     try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "install/user-data.txt", .data = "keep" });
@@ -1457,9 +1457,9 @@ test "portable swap removes a retired file the payload leaves out, and rollback 
     const displaced = try tmp.dir.readFileAlloc(std.testing.io, "displaced/ghostty-vt.dll", alloc, .limited(16));
     defer alloc.free(displaced);
     try std.testing.expectEqualStrings("old vt", displaced);
-    const swapped = try tmp.dir.readFileAlloc(std.testing.io, "install/noctty.com", alloc, .limited(32));
+    const swapped = try tmp.dir.readFileAlloc(std.testing.io, "install/termarchy.com", alloc, .limited(32));
     defer alloc.free(swapped);
-    try std.testing.expectEqualStrings("new noctty.com", swapped);
+    try std.testing.expectEqualStrings("new termarchy.com", swapped);
     for ([_][2][]const u8{
         .{ "install/user-data.txt", "keep" },
         .{ "install/ghostty-vt.dll.txt", "keep too" },
@@ -1473,8 +1473,8 @@ test "portable swap removes a retired file the payload leaves out, and rollback 
     try rollback(alloc, install_root, backup_root, displaced_root);
     for ([_][2][]const u8{
         .{ "install/ghostty-vt.dll", "old vt" },
-        .{ "install/noctty.com", "old com" },
-        .{ "install/noctty.exe", "old exe" },
+        .{ "install/termarchy.com", "old com" },
+        .{ "install/termarchy.exe", "old exe" },
         .{ "install/user-data.txt", "keep" },
     }) |restored| {
         const contents = try tmp.dir.readFileAlloc(std.testing.io, restored[0], alloc, .limited(16));
@@ -1490,8 +1490,8 @@ test "portable rollback succeeds when the swap failed on a file held without del
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     try tmp.dir.createDirPath(std.testing.io, "install/share");
-    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "install/noctty.exe", .data = "old exe" });
-    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "install/noctty.com", .data = "old com" });
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "install/termarchy.exe", .data = "old exe" });
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "install/termarchy.com", .data = "old com" });
     try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "install/ghostty-vt.dll", .data = "old vt" });
     try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "install/share/theme.txt", .data = "old share" });
     try writeTestPayload(tmp.dir, "payload", &retired_entries);
@@ -1526,21 +1526,21 @@ test "portable rollback succeeds when the swap failed on a file held without del
     defer std.os.windows.CloseHandle(holder);
 
     try prepareBackup(alloc, install_root, backup_root);
-    // The swap replaced noctty.com, then could not move the held DLL aside.
+    // The swap replaced termarchy.com, then could not move the held DLL aside.
     if (swapPayload(alloc, install_root, payload_root, backup_root, displaced_root)) |_| {
         return error.TestExpectedError;
     } else |_| {}
-    const partial = try tmp.dir.readFileAlloc(std.testing.io, "install/noctty.com", alloc, .limited(32));
+    const partial = try tmp.dir.readFileAlloc(std.testing.io, "install/termarchy.com", alloc, .limited(32));
     defer alloc.free(partial);
-    try std.testing.expectEqualStrings("new noctty.com", partial);
+    try std.testing.expectEqualStrings("new termarchy.com", partial);
 
     // Rollback leaves the untouched, still held DLL alone and restores the
     // rest, so the helper goes on to relaunch the old build.
     try rollback(alloc, install_root, backup_root, displaced_root);
     for ([_][2][]const u8{
-        .{ "install/noctty.com", "old com" },
+        .{ "install/termarchy.com", "old com" },
         .{ "install/ghostty-vt.dll", "old vt" },
-        .{ "install/noctty.exe", "old exe" },
+        .{ "install/termarchy.exe", "old exe" },
         .{ "install/share/theme.txt", "old share" },
     }) |restored| {
         const contents = try tmp.dir.readFileAlloc(std.testing.io, restored[0], alloc, .limited(16));
@@ -1555,7 +1555,7 @@ test "portable swap of an install without the retired file, or a payload with it
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     try tmp.dir.createDirPath(std.testing.io, "install");
-    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "install/noctty.exe", .data = "old exe" });
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "install/termarchy.exe", .data = "old exe" });
     try writeTestPayload(tmp.dir, "without", &retired_entries);
     try writeTestPayload(tmp.dir, "with", &.{});
 
@@ -1592,10 +1592,10 @@ test "portable swap refuses a payload missing a required entry before replacing 
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     try tmp.dir.createDirPath(std.testing.io, "install");
-    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "install/noctty.com", .data = "old com" });
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "install/termarchy.com", .data = "old com" });
     try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "install/ghostty-vt.dll", .data = "old vt" });
-    // Missing noctty.exe, which the swap would reach last.
-    try writeTestPayload(tmp.dir, "payload", &.{ "noctty.exe", "ghostty-vt.dll" });
+    // Missing termarchy.exe, which the swap would reach last.
+    try writeTestPayload(tmp.dir, "payload", &.{ "termarchy.exe", "ghostty-vt.dll" });
 
     const root = try tmp.dir.realPathFileAlloc(std.testing.io, ".", alloc);
     defer alloc.free(root);
@@ -1614,7 +1614,7 @@ test "portable swap refuses a payload missing a required entry before replacing 
         swapPayload(alloc, install_root, payload_root, backup_root, displaced_root),
     );
     for ([_][2][]const u8{
-        .{ "install/noctty.com", "old com" },
+        .{ "install/termarchy.com", "old com" },
         .{ "install/ghostty-vt.dll", "old vt" },
     }) |kept| {
         const contents = try tmp.dir.readFileAlloc(std.testing.io, kept[0], alloc, .limited(16));
@@ -1627,9 +1627,9 @@ test "portable update rejects unsafe ZIP entry paths" {
     const testing = std.testing;
     try testing.expect(isSafeZipEntryPath("noctty/"));
     try testing.expect(isSafeZipEntryPath("noctty/share/ghostty/themes/a"));
-    try testing.expect(!isSafeZipEntryPath("/noctty/noctty.exe"));
-    try testing.expect(!isSafeZipEntryPath("C:/noctty/noctty.exe"));
+    try testing.expect(!isSafeZipEntryPath("/noctty/termarchy.exe"));
+    try testing.expect(!isSafeZipEntryPath("C:/noctty/termarchy.exe"));
     try testing.expect(!isSafeZipEntryPath("noctty/../../outside"));
-    try testing.expect(!isSafeZipEntryPath("noctty\\noctty.exe"));
-    try testing.expect(!isSafeZipEntryPath("other/noctty.exe"));
+    try testing.expect(!isSafeZipEntryPath("noctty\\termarchy.exe"));
+    try testing.expect(!isSafeZipEntryPath("other/termarchy.exe"));
 }

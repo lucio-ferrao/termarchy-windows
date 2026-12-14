@@ -27,7 +27,7 @@ bytes), or, for a withheld-seed control, an empty file. No image, no custom shad
 
 Q0 (local and hosted), three arms, each in a driver of its own (design §9: "the CLI, either ConPTY host"): the copy
 with its bundled ConPTY host (OpenConsole.exe), the same with the in-box host (NOCTTY_CONPTY=inbox, conhost.exe), and
-the copy's CLI run the way PR 1's leaves run it (`noctty.com +version`, and `+list-windows --class=<fresh class>
+the copy's CLI run the way PR 1's leaves run it (`termarchy.com +version`, and `+list-windows --class=<fresh class>
 --format=json --timeout=1000`). Invoke-LocalHiddenDriver (hidden-win11-local-lib.ps1, the #727 soak's model) creates
 a private desktop and runs this script again as the driver on it, by name, in a kill-on-close job. The sample is the
 job's PIDs plus every Toolhelp descendant of the launched root (PID and creation time). The job permits no breakaway,
@@ -100,7 +100,7 @@ reads only the measurement identity's toast facts, gives each noctty child a TEM
 deletes the copies it made under -Work once the record is written (-KeepCopies keeps them), and exits 3 after a
 tripped guard and 2 after a failed stage. On a hosted runner the probe is record-only and exits 0.
 
-Staging copies each build's prefix bin and refuses the run unless both its app (noctty.exe) and its CLI (noctty.com)
+Staging copies each build's prefix bin and refuses the run unless both its app (termarchy.exe) and its CLI (termarchy.com)
 match the build: the measurement receipt's ExeSHA256 and CliSHA256, or the test-tools prefix's own files.
 
 The launcher's gate (Get-ProbeLaunchRefusal, before every noctty start): in measurement mode
@@ -111,7 +111,7 @@ shares the product AUMID and could rewrite the installed app's per-user registra
 "A portable copy"), so on a local machine nothing but the measurement build starts. Its control runs first and
 starts nothing: the measurement copy is accepted, and a copy without the marker, one with the icon, another binary,
 the test-tools build off a hosted runner, an unredirected LOCALAPPDATA, measurement mode unset, and a missing or
-mismatched noctty.com beside the app are each refused for their own reason. A failed control stops the run before any launch.
+mismatched termarchy.com beside the app are each refused for their own reason. A failed control stops the run before any launch.
 
 The record: one JSON object of values and HRESULTs only. No screen image is formed or kept (single-pixel reads),
 the renderer's readbacks stay in -Work as counts only, and no path, window title or command line enters it, nor any
@@ -509,7 +509,7 @@ public static class GuiProbeNative {
     // can exit before it is opened (`OpenFailed`, counted as unopenedJoins; the member then stays unobserved too).
     // So the reader opens first: it takes every waiting message and opens its process at once, and reads one pinned
     // process only when no message waits; and it runs above normal priority. On hosted run 44827416079 the forwarded
-    // noctty.exe of `+version` exited before the old one-at-a-time reader opened it; on one CPU with a busy main
+    // termarchy.exe of `+version` exited before the old one-at-a-time reader opened it; on one CPU with a busy main
     // thread, that reader failed to open 52 to 61 of 62 short-lived joiners. Dispose stops the reader and closes the
     // pins and the port.
     public sealed class JobWatch : IDisposable {
@@ -1284,7 +1284,7 @@ function Get-ProbeLaunchRefusal([string] $Exe) {
     $testTools = (Test-ProbeHosted) -and [bool]$script:TestToolsExeSha256 -and $hash -ceq $script:TestToolsExeSha256
     if (-not ($hash -ceq $script:MeasureExeSha256 -or $testTools)) { return 'not an allowed build' }
     # The CLI beside the app must be the same build's (design v7 §11 item 0).
-    $cli = Join-Path $dir 'noctty.com'
+    $cli = Join-Path $dir 'termarchy.com'
     $cliExpected = $(if ($testTools) { $script:TestToolsCliSha256 } else { $script:MeasureCliSha256 })
     if (-not $cliExpected -or -not (Test-Path -LiteralPath $cli -PathType Leaf) -or (Get-ProbeHash $cli) -cne $cliExpected) { return 'CLI not the allowed build' }
     $root = [IO.Path]::GetFullPath($script:WorkRoot).TrimEnd('\') + '\'
@@ -1765,7 +1765,7 @@ function Invoke-ProbeDriver {
         $result.session = Get-SessionFacts $DesktopName
         # The PEB reader's own control: this driver was created on its desktop by name.
         $result.startupDesktopReaderCheck = [string]::Equals([GuiProbeNative]::StartupDesktop($PID), "WinSta0\$DesktopName", [StringComparison]::Ordinal)
-        $exe = Join-Path $Bin 'noctty.exe'
+        $exe = Join-Path $Bin 'termarchy.exe'
 
         if ($Task -in @('q0-inbox', 'q0-cli')) {
             # Q0's other arms (design §9's "the CLI, either ConPTY host"): the in-box host, and the copy's CLI.
@@ -1844,7 +1844,7 @@ function Get-ProbeDriverRefusal {
         $measureExe = Get-InteractiveWin11MeasureExePath -RepoRoot $MeasureRepo
         Assert-InteractiveWin11MeasureBuild -RepoRoot $MeasureRepo -ExePath $measureExe
         $receipt = Get-Content -LiteralPath (Get-InteractiveWin11MeasureLayout $MeasureRepo).Receipt -Raw | ConvertFrom-Json
-        if ((Get-ProbeHash $measureExe) -cne [string]$receipt.ExeSHA256 -or (Get-ProbeHash (Join-Path (Split-Path -Parent $measureExe) 'noctty.com')) -cne [string]$receipt.CliSHA256) {
+        if ((Get-ProbeHash $measureExe) -cne [string]$receipt.ExeSHA256 -or (Get-ProbeHash (Join-Path (Split-Path -Parent $measureExe) 'termarchy.com')) -cne [string]$receipt.CliSHA256) {
             return 'the measurement build does not match its receipt'
         }
         $script:MeasureExeSha256 = [string]$receipt.ExeSHA256
@@ -1999,21 +1999,21 @@ function Invoke-Q0GuiArm([string] $Exe, [string] $LogName, [hashtable] $ExtraEnv
     return $arm
 }
 
-# Q0's CLI arm, in the driver: the copy's noctty.com run the way PR 1's leaves run it. `+version` as shell-command runs
+# Q0's CLI arm, in the driver: the copy's termarchy.com run the way PR 1's leaves run it. `+version` as shell-command runs
 # it through cmd, and `+list-windows --class=<class> --format=json --timeout=1000` as cli-automation does, against a
 # fresh class no instance owns. The single-instance pipe is named only from --class (ipc_server.zig), so that client
-# can reach no other noctty's pipe, and `+version` uses none. noctty.com forwards to the copy's noctty.exe with the
+# can reach no other noctty's pipe, and `+version` uses none. termarchy.com forwards to the copy's termarchy.exe with the
 # parent's lpDesktop and, for a waiting action, nests a job of its own inside the watched one; nothing leaves the
 # watched job, which permits no breakaway (PROBE-JOB-BREAKAWAY-01). Each invocation's sample is every process that
 # joined it plus every Toolhelp descendant of the root (PID and creation time), polled until the tree is done, desktop
 # readers for Default and this desktop held. The job's accounting counts what the polls missed.
 function Invoke-Q0CliArm([string] $CopyBin) {
     $arm = [ordered]@{}
-    $exe = Join-Path $CopyBin 'noctty.exe'
-    $cli = Join-Path $CopyBin 'noctty.com'
+    $exe = Join-Path $CopyBin 'termarchy.exe'
+    $cli = Join-Path $CopyBin 'termarchy.com'
     $refusal = Get-ProbeLaunchRefusal $exe
     if ($refusal) { throw "The launcher refused the CLI arm: $refusal." }
-    # The copy's portable config, as every start writes it: the forwarded noctty.exe reads it.
+    # The copy's portable config, as every start writes it: the forwarded termarchy.exe reads it.
     $launch = Get-CopyLaunch $exe $null
     [IO.File]::WriteAllLines((Join-Path $CopyBin 'config.ghostty'), [string[]]$launch.Config, [Text.UTF8Encoding]::new($false))
     $arm.launchPolicy = $launch.Policy
@@ -2037,7 +2037,7 @@ function Invoke-Q0CliArm([string] $CopyBin) {
                 $env:TEMP = $cliTemp; $env:TMP = $cliTemp
             }
             # A job of the driver's own per invocation, watched on a completion port: every process that joins it (the
-            # root, the forwarded noctty.exe, its console host) is read the moment it is created, before a short-lived
+            # root, the forwarded termarchy.exe, its console host) is read the moment it is created, before a short-lived
             # one exits. Nothing can break away from it (PROBE-JOB-BREAKAWAY-01); the verified-descendant walk below is a
             # cross-check.
             $watchJob = [HiddenLocal]::CreateOwnedJob()
@@ -2050,7 +2050,7 @@ function Invoke-Q0CliArm([string] $CopyBin) {
                 $rootCreation = [GuiProbeNative]::CreationTime($pi.pid)
                 $seen = [System.Collections.Generic.Dictionary[int, object]]::new()
                 $earlyReads = [System.Collections.Generic.Dictionary[int, object]]::new()
-                # The CLI tree's windows, inventoried on both desktops at every poll. noctty.com is started with
+                # The CLI tree's windows, inventoried on both desktops at every poll. termarchy.com is started with
                 # CREATE_NO_WINDOW, so this arm does not test a console window on Default; any other window counts.
                 $windowsSeen = [System.Collections.Generic.Dictionary[string, object]]::new()
                 $inventoryEveryPoll = $true; $polls = 0; $unverifiedLinks = 0; $unresolvedLinks = 0; $finalPoll = $false; $finalPollRan = $false; $lateJoiners = 0; $ownersUnreadable = 0; $ownersTotal = 0
@@ -2083,7 +2083,7 @@ function Invoke-Q0CliArm([string] $CopyBin) {
                                 $reading.startupDesktop = Get-DesktopKind $early.StartupDesktop $DesktopName
                             }
                             $image = $(if ($all[$id]) { $all[$id].Image } elseif ($null -ne $early) { $early.Image } else { $null })
-                            $role = $(if ($id -eq $pi.pid) { 'cli' } elseif ($image -ieq 'noctty.exe') { 'cli-forwarded' } else { 'cli-descendant' })
+                            $role = $(if ($id -eq $pi.pid) { 'cli' } elseif ($image -ieq 'termarchy.exe') { 'cli-forwarded' } else { 'cli-descendant' })
                             $seen[$id] = [ordered]@{ pid = $id; creation = $creation; image = $image; role = $role; inJob = $jobPids -contains $id
                                 startupDesktop = $reading.startupDesktop; threadDesktops = @($reading.threadDesktops); threadsUnreadable = $reading.threadsUnreadable
                                 sampledAlive = $alive }
@@ -2110,7 +2110,7 @@ function Invoke-Q0CliArm([string] $CopyBin) {
                     foreach ($window in @($inventory.windows)) { $windowsSeen["$($window.desktop)|$($window.class)|$($window.ownerRole)"] = $window }
                     if ($finalPoll) { $finalPollRan = $true; break }
                     # The tree is done once the root has exited and the watched job holds no live process (a forwarded
-                    # noctty.exe can outlive the root). One more poll then takes what joined after this one's snapshot,
+                    # termarchy.exe can outlive the root). One more poll then takes what joined after this one's snapshot,
                     # once the watch has reported every process the job counted.
                     [void][GuiProbeNative]::WaitForSingleObject($pi.process, 20)
                     $accounting = [GuiProbeNative]::JobAccounting($watchJob)
@@ -2326,16 +2326,16 @@ function Test-WarpOnlyLog($Log) {
 function Invoke-LauncherControl([string] $StageBin, [string] $TestToolsStageBin) {
     $root = Join-Path $Work 'launcher-control'
     $candidate = {
-        param([string] $Name, [string] $Source, [bool] $Marker, [bool] $Icon, [string] $Cli = (Join-Path $StageBin 'noctty.com'))
+        param([string] $Name, [string] $Source, [bool] $Marker, [bool] $Icon, [string] $Cli = (Join-Path $StageBin 'termarchy.com'))
         $dir = Join-Path $root $Name
         [void](New-Item -ItemType Directory -Path $dir)
-        Copy-Item -LiteralPath $Source -Destination (Join-Path $dir 'noctty.exe')
-        if ($Cli) { Copy-Item -LiteralPath $Cli -Destination (Join-Path $dir 'noctty.com') }
+        Copy-Item -LiteralPath $Source -Destination (Join-Path $dir 'termarchy.exe')
+        if ($Cli) { Copy-Item -LiteralPath $Cli -Destination (Join-Path $dir 'termarchy.com') }
         if ($Marker) { Set-Content -LiteralPath (Join-Path $dir 'noctty.portable') -Value '' -NoNewline }
         if ($Icon) { [IO.File]::WriteAllBytes((Join-Path $dir 'noctty.ico'), [byte[]]@(0)) }
-        return (Join-Path $dir 'noctty.exe')
+        return (Join-Path $dir 'termarchy.exe')
     }
-    $measure = Join-Path $StageBin 'noctty.exe'
+    $measure = Join-Path $StageBin 'termarchy.exe'
     $expected = [ordered]@{
         measurementPortable = 'accepted'; withoutMarker = 'not a portable copy'; withIcon = 'carries noctty.ico'
         otherBinary = 'not an allowed build'; realLocalAppData = 'LOCALAPPDATA not redirected under the work directory'
@@ -2353,11 +2353,11 @@ function Invoke-LauncherControl([string] $StageBin, [string] $TestToolsStageBin)
         $cases.withoutMarker = Get-ProbeLaunchRefusal (& $candidate 'without-marker' $measure $false $false)
         $cases.withIcon = Get-ProbeLaunchRefusal (& $candidate 'with-icon' $measure $true $true)
         # Another binary, portable-shaped: the measurement bin's CLI wrapper under the exe's name.
-        $cases.otherBinary = Get-ProbeLaunchRefusal (& $candidate 'other-binary' (Join-Path $StageBin 'noctty.com') $true $false)
+        $cases.otherBinary = Get-ProbeLaunchRefusal (& $candidate 'other-binary' (Join-Path $StageBin 'termarchy.com') $true $false)
         # The measurement app with no CLI beside it, and with another file under the CLI's name.
         $cases.cliMissing = Get-ProbeLaunchRefusal (& $candidate 'cli-missing' $measure $true $false '')
         $cases.cliMismatch = Get-ProbeLaunchRefusal (& $candidate 'cli-mismatch' $measure $true $false $measure)
-        if ($TestToolsStageBin) { $cases.testToolsBuild = Get-ProbeLaunchRefusal (& $candidate 'test-tools' (Join-Path $TestToolsStageBin 'noctty.exe') $true $false (Join-Path $TestToolsStageBin 'noctty.com')) }
+        if ($TestToolsStageBin) { $cases.testToolsBuild = Get-ProbeLaunchRefusal (& $candidate 'test-tools' (Join-Path $TestToolsStageBin 'termarchy.exe') $true $false (Join-Path $TestToolsStageBin 'termarchy.com')) }
         $env:NOCTTY_INTERACTIVE_MEASURE_AUMID = $null
         $cases.measurementModeUnset = Get-ProbeLaunchRefusal $allowed
         $env:NOCTTY_INTERACTIVE_MEASURE_AUMID = '1'
@@ -2432,7 +2432,7 @@ function Get-Q0GuiArmVerdict($ArmRun, [string] $Kind) {
     # not reach the copy (role `other`, an exited parent between) is a census row like the copy's (council r2, Opus L1).
     $judgedRows = @($copyRows) + @($rows | Where-Object { $_.role -eq 'other' -and [bool]$_.inJob })
     $roles = [ordered]@{
-        app = @($copyRows | Where-Object { $_.role -eq 'noctty' -and $_.image -ieq 'noctty.exe' }).Count -eq 1
+        app = @($copyRows | Where-Object { $_.role -eq 'noctty' -and $_.image -ieq 'termarchy.exe' }).Count -eq 1
         conptyHost = $(if ($Kind -eq 'inbox') {
             @($hostRows | Where-Object { $_.image -ieq 'conhost.exe' -and [bool]$_.imageInSystemFolder }).Count -ge 1 -and @($hostRows | Where-Object { $_.image -ieq 'OpenConsole.exe' }).Count -eq 0
         } else {
@@ -2460,7 +2460,7 @@ function Get-Q0GuiArmVerdict($ArmRun, [string] $Kind) {
     }
 }
 
-# Q0's CLI arm, from its driver's record: inconclusive without both invocations' forwarded noctty.exe seen, every
+# Q0's CLI arm, from its driver's record: inconclusive without both invocations' forwarded termarchy.exe seen, every
 # process that joined a watched job read (notSeenInJob 0), no unresolved descendant candidate, each tree drained in time
 # with the poll after the drain run (treeDoneInTime), each watched job closed (no watchJobCloseFailed) and every desktop
 # read resolved; pass only with every process
@@ -2633,7 +2633,7 @@ function Invoke-DefaultCopy([string] $StageBin, [string] $Name, [bool] $Withheld
         $env:LOCALAPPDATA = Join-Path $defaultRun 'localappdata'; $env:APPDATA = Join-Path $defaultRun 'appdata'
         $trace = Join-Path $defaultRun 'render.json'
         $capture = Join-Path $defaultRun 'frame.bmp'
-        $pi = Start-ProbeCopy -Exe (Join-Path $defaultRun 'copy\bin\noctty.exe') -Desktop 'WinSta0\Default' -LogPath (Join-Path $defaultRun 'noctty.log') -Job $job -TracePath $trace -CapturePath $(if ($fixture) { $capture } else { $null }) -SeedPath $seed
+        $pi = Start-ProbeCopy -Exe (Join-Path $defaultRun 'copy\bin\termarchy.exe') -Desktop 'WinSta0\Default' -LogPath (Join-Path $defaultRun 'noctty.log') -Job $job -TracePath $trace -CapturePath $(if ($fixture) { $capture } else { $null }) -SeedPath $seed
         $run.launchPolicy = $script:LastLaunchPolicy
         $env:LOCALAPPDATA = $savedLocal; $env:APPDATA = $savedRoaming
         $hostWindow = Wait-ProbeHost $pi.pid 45
@@ -2888,7 +2888,7 @@ $hosted = Test-ProbeHosted
 # Measurement mode for this run and every driver it starts (STANDALONE-LEAF-AUMID-01): the libraries route to the
 # measurement build, and -Bin must be that build's raw prefix exe.
 $env:NOCTTY_INTERACTIVE_MEASURE_AUMID = '1'
-if (-not [string]::Equals((Get-InteractiveWin11NormalizedPath (Join-Path $Bin 'noctty.exe')), (Get-InteractiveWin11ExePath -RepoRoot $MeasureRepo), [StringComparison]::OrdinalIgnoreCase)) {
+if (-not [string]::Equals((Get-InteractiveWin11NormalizedPath (Join-Path $Bin 'termarchy.exe')), (Get-InteractiveWin11ExePath -RepoRoot $MeasureRepo), [StringComparison]::OrdinalIgnoreCase)) {
     throw '-Bin must be the measurement build of -MeasureRepo (its raw prefix bin).'
 }
 if ($Part -eq 'All' -and -not $hosted) { throw "D3 runs only on a GitHub-hosted runner (GITHUB_ACTIONS 'true', RUNNER_ENVIRONMENT 'github-hosted')." }
@@ -2896,9 +2896,9 @@ if ($Part -eq 'All' -and -not $TestToolsBin) { throw '-Part All needs -TestTools
 if ($TestToolsBin) {
     # Locally it only feeds the launcher's control, which must refuse it.
     $TestToolsBin = (Resolve-Path -LiteralPath $TestToolsBin).Path
-    foreach ($file in @('noctty.exe', 'noctty.com')) { if (-not (Test-Path -LiteralPath (Join-Path $TestToolsBin $file))) { throw "-TestToolsBin must contain $file." } }
+    foreach ($file in @('termarchy.exe', 'termarchy.com')) { if (-not (Test-Path -LiteralPath (Join-Path $TestToolsBin $file))) { throw "-TestToolsBin must contain $file." } }
 }
-Assert-InteractiveWin11MeasureBuild -RepoRoot $MeasureRepo -ExePath (Join-Path $Bin 'noctty.exe')
+Assert-InteractiveWin11MeasureBuild -RepoRoot $MeasureRepo -ExePath (Join-Path $Bin 'termarchy.exe')
 
 [void](New-Item -ItemType Directory -Path $Work)
 $script:RunRoot = $Work
@@ -2912,7 +2912,7 @@ function New-ProbeStage([string] $Source, [string] $Name, [string] $ExeSha256, [
         ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $bin $_.Name) -Recurse }
     if (Test-Path -LiteralPath (Join-Path $bin 'noctty.ico')) { throw 'The stage must not carry noctty.ico.' }
     # Both the app and the CLI must be the build's own (design v7 §11 item 0); either mismatch stops the run.
-    foreach ($file in @(@('noctty.exe', $ExeSha256), @('noctty.com', $CliSha256))) {
+    foreach ($file in @(@('termarchy.exe', $ExeSha256), @('termarchy.com', $CliSha256))) {
         $path = Join-Path $bin $file[0]
         if (-not $file[1] -or -not (Test-Path -LiteralPath $path -PathType Leaf) -or (Get-ProbeHash $path) -cne $file[1]) { throw "The staged $($file[0]) does not match its build." }
     }
@@ -2926,11 +2926,11 @@ $script:WorkRoot = $Work
 $measureReceipt = Get-Content -LiteralPath (Get-InteractiveWin11MeasureLayout $MeasureRepo).Receipt -Raw | ConvertFrom-Json
 $script:MeasureExeSha256 = [string]$measureReceipt.ExeSHA256
 $script:MeasureCliSha256 = [string]$measureReceipt.CliSHA256
-if ((Get-ProbeHash (Join-Path $Bin 'noctty.exe')) -cne $script:MeasureExeSha256 -or (Get-ProbeHash (Join-Path $Bin 'noctty.com')) -cne $script:MeasureCliSha256) {
+if ((Get-ProbeHash (Join-Path $Bin 'termarchy.exe')) -cne $script:MeasureExeSha256 -or (Get-ProbeHash (Join-Path $Bin 'termarchy.com')) -cne $script:MeasureCliSha256) {
     throw 'The measurement bin does not match its receipt.'
 }
-$script:TestToolsExeSha256 = $(if ($TestToolsBin) { Get-ProbeHash (Join-Path $TestToolsBin 'noctty.exe') } else { $null })
-$script:TestToolsCliSha256 = $(if ($TestToolsBin) { Get-ProbeHash (Join-Path $TestToolsBin 'noctty.com') } else { $null })
+$script:TestToolsExeSha256 = $(if ($TestToolsBin) { Get-ProbeHash (Join-Path $TestToolsBin 'termarchy.exe') } else { $null })
+$script:TestToolsCliSha256 = $(if ($TestToolsBin) { Get-ProbeHash (Join-Path $TestToolsBin 'termarchy.com') } else { $null })
 $stageBin = New-ProbeStage $Bin 'stage' $script:MeasureExeSha256 $script:MeasureCliSha256
 $testToolsStageBin = $(if ($TestToolsBin) { New-ProbeStage $TestToolsBin 'stage-test-tools' $script:TestToolsExeSha256 $script:TestToolsCliSha256 } else { $null })
 

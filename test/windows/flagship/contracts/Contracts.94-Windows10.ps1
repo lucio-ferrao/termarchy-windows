@@ -103,12 +103,12 @@ $win10WorkflowSteps = [ordered]@{
         '(?m)^if \(\$code -ne 0\) \{ exit \$code \}\s*$'
     )
     'noctty +version smoke' = @(
-        '(?m)^\$versionText = & \.\\zig-out\\bin\\noctty\.com \+version \| Out-String\s*$'
+        '(?m)^\$versionText = & \.\\zig-out\\bin\\termarchy\.com \+version \| Out-String\s*$'
         '(?m)^if \(\$LASTEXITCODE -ne 0\) \{ throw '
         '(?m)^if \(\$versionText -notmatch ''ConPTY''\) \{ throw '
     )
     'Hidden-desktop WARP lifecycle smoke' = @(
-        '\A\./test/windows/renderer/Invoke-RendererParity\.ps1 -Binary \./renderer-smoke/bin/noctty\.exe -OutputDirectory \./renderer-smoke/evidence -WarpOnly\s*\z'
+        '\A\./test/windows/renderer/Invoke-RendererParity\.ps1 -Binary \./renderer-smoke/bin/termarchy\.exe -OutputDirectory \./renderer-smoke/evidence -WarpOnly\s*\z'
     )
     'Require the app to take the Windows 10 branch' = @(
         '(?m)^\$logs = @\(Get-ChildItem -Path renderer-smoke/evidence, hidden-evidence -Recurse -Filter stderr\.txt\)\s*$'

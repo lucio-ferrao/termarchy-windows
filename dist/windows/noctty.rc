@@ -36,7 +36,7 @@ BEGIN
         VALUE "FileDescription",    "noctty"
         VALUE "FileVersion",        NOCTTY_VERSION_STRING
         //VALUE "LegalCopyright",     "(C) 2024 ???"
-        VALUE "OriginalFilename", "noctty.exe"
+        VALUE "OriginalFilename", "termarchy.exe"
         VALUE "ProductName",        "noctty"
         VALUE "ProductVersion",     NOCTTY_VERSION_STRING
         END

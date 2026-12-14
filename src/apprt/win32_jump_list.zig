@@ -2867,7 +2867,7 @@ fn testJumpListWithExe(alloc: Allocator) !JumpList {
     return .{
         .alloc = alloc,
         .state_path = try alloc.dupe(u8, "unused"),
-        .exe_path = try alloc.dupe(u8, "C:\\noctty\\noctty.exe"),
+        .exe_path = try alloc.dupe(u8, "C:\\noctty\\termarchy.exe"),
         .recents = .{},
         .removed_recents = .{},
         .hidden_profiles = .{},

@@ -241,7 +241,7 @@ New-Item -ItemType Directory -Path $chocolateyToolsRoot -Force | Out-Null
 # Scoop deletes the folder, and a default-terminal registration made from this
 # copy points into it: every console launch would then fail to activate and
 # fall back to conhost. The hook therefore runs `+unregister-default-terminal`
-# through noctty.com, the console-subsystem shim, so Scoop waits for it. Four
+# through termarchy.com, the console-subsystem shim, so Scoop waits for it. Four
 # things keep it from doing harm:
 # - Only `scoop uninstall`. Scoop sets $cmd to the subcommand that is running,
 #   which can be `update` for the old version's hook, and an update must not
@@ -262,7 +262,7 @@ New-Item -ItemType Directory -Path $chocolateyToolsRoot -Force | Out-Null
 $scoopPreUninstall = @'
 if ($cmd -eq 'uninstall') {
     $apps = [IO.Path]::GetFullPath((Split-Path -Parent $dir)) + '\'
-    $noctty = Join-Path $dir 'noctty.com'
+    $noctty = Join-Path $dir 'termarchy.com'
     $running = @(Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($apps, [StringComparison]::OrdinalIgnoreCase) })
     $key = Get-Item -LiteralPath 'HKCU:\Software\Classes\CLSID\{33368C6F-D328-410C-B225-26DC9F12C728}\LocalServer32' -ErrorAction Ignore
     $registered = if ($key) { $key.GetValue('') }
@@ -284,7 +284,7 @@ $scoopManifest = [ordered]@{
     license       = "MIT"
     architecture  = [ordered]@{}
     extract_dir   = "noctty"
-    bin           = "noctty.exe"
+    bin           = "termarchy.exe"
     pre_uninstall = $scoopPreUninstall
 }
 foreach ($arch in $Architectures) {
@@ -398,7 +398,7 @@ function Assert-NotInsideNoctty {
     }
 
     # A console that noctty hosts as the default terminal has no noctty ancestor: its host is
-    # Windows Terminal's OpenConsole and noctty runs as a separate COM server (noctty.exe -Embedding;
+    # Windows Terminal's OpenConsole and noctty runs as a separate COM server (termarchy.exe -Embedding;
     # COM adds -Embedding to the toast activator too, which has -ToastActivated and hosts nothing).
     # Refuse when noctty is the default terminal, that server is running and this console is a pseudo
     # console. Every pseudo console qualifies, a Windows Terminal tab included, so the message cannot
@@ -414,7 +414,7 @@ function Assert-NotInsideNoctty {
         if ($startup -and $startup.DelegationTerminal -eq '{33368C6F-D328-410C-B225-26DC9F12C728}') {
             # Like noctty itself, read the switches after the executable and before -e, after which
             # everything belongs to the command a pane runs.
-            $server = @(Get-CimInstance Win32_Process -Filter "Name = 'noctty.exe'" -OperationTimeoutSec 15 -ErrorAction Stop) |
+            $server = @(Get-CimInstance Win32_Process -Filter "Name = 'termarchy.exe'" -OperationTimeoutSec 15 -ErrorAction Stop) |
                 Where-Object {
                     $switches = (($_.CommandLine -replace '^\s*(?:"[^"]*"|\S+)', '') -csplit '\s-e(?:\s|$)', 2)[0]
                     $_.ExecutablePath -and $_.ExecutablePath.StartsWith($installPrefix, [StringComparison]::OrdinalIgnoreCase) -and $switches -match '(^|\s)-Embedding(\s|$)' -and $switches -notmatch '(^|\s)-ToastActivated(\s|$)'

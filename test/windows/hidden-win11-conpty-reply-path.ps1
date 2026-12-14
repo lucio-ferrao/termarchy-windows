@@ -432,7 +432,7 @@ if(-not $Driver) {
     if(Test-Path -LiteralPath $Run) { throw 'Run directory must be new.' }
     # The bundled readers must run on the bundled ConPTY: an inherited override would move them to another host.
     if($null -ne [Environment]::GetEnvironmentVariable('NOCTTY_CONPTY')) { throw 'NOCTTY_CONPTY is set in this environment, which would run the bundled readers on another host; the harness sets it itself for c-inbox. Unset it and run again.' }
-    if(-not $CompileOnly -and -not (Test-Path -LiteralPath (Join-Path $Bin 'noctty.exe'))) { throw 'Bin must contain a built noctty.exe.' }
+    if(-not $CompileOnly -and -not (Test-Path -LiteralPath (Join-Path $Bin 'termarchy.exe'))) { throw 'Bin must contain a built termarchy.exe.' }
     if(-not $CompileOnly -and -not (Test-Path -LiteralPath (Join-Path $Bin 'conpty.dll'))) { throw 'Bin must hold the bundled conpty.dll: this measures the bundled ConPTY.' }
     if($sshReaders.Count -gt 0 -and $Run -cnotmatch '^[A-Za-z]:\\[A-Za-z0-9_.\\-]*$') { throw 'Readers d and d-notiming need a Run path of letters, digits, _ . - and \ only: the far side''s shell gets the reader command unquoted.' }
     # Defence in depth for Run's own contents: a protected DACL (this user, SYSTEM and Administrators,
@@ -594,7 +594,7 @@ foreach($dir in @('LOCALAPPDATA','APPDATA')) {
     $value=[Environment]::GetEnvironmentVariable($dir)
     if(-not $value -or -not [IO.Path]::GetFullPath($value).StartsWith($Run.TrimEnd('\')+'\',[StringComparison]::OrdinalIgnoreCase)) { throw 'Driver AppData isolation failed.' }
 }
-$exe=Join-Path $Bin 'noctty.exe'; $reader=Join-Path $Run 'console-reply-reader.exe'; $attachInfo=Join-Path $Run 'console-attach-info.exe'
+$exe=Join-Path $Bin 'termarchy.exe'; $reader=Join-Path $Run 'console-reply-reader.exe'; $attachInfo=Join-Path $Run 'console-attach-info.exe'
 $config=Join-Path $Bin 'reply-path.ghostty'
 $configLines=@('shell-integration = none','single-instance = false','window-save-state = never','confirm-close-surface = false',
     'quit-after-last-window-closed = true','keybind = clear','window-width = 100','window-height = 30',

@@ -46,10 +46,10 @@ names the run's class (Get-InteractiveWin11HostedArgumentRefusal).
 What the runner observes (design §4.1 "Every process is accounted for"). A completion port on the job reports every
 process it gains; each is opened at once and read only when no message waits (PROBE-JOB-WATCH-OPEN-FIRST-01). Every
 cmd.exe is tested, never kept: its loaded image must be System32's cmd.exe (path and identity), its command line must
-name it, with /D among the switches before /C, /R or /K. Every noctty.exe or noctty.com must be the copy's (image path
+name it, with /D among the switches before /C, /R or /K. Every termarchy.exe or termarchy.com must be the copy's (image path
 and identity) and keep the argument rule on its command line, and be accounted for: started by the launcher (its PID
-and creation time recorded before it ran), a noctty.com started by a shell inside the terminal (the shell the exact
-child of an accounted noctty.exe; shell-command's PATH lookup), or a noctty.exe an accounted noctty.com forwarded.
+and creation time recorded before it ran), a termarchy.com started by a shell inside the terminal (the shell the exact
+child of an accounted termarchy.exe; shell-command's PATH lookup), or a termarchy.exe an accounted termarchy.com forwarded.
 A leaf passes only with every joiner read (the job's TotalProcesses against the processes read, each with its image),
 every cmd read and passing, at least the plan's expectedShells of them, and every noctty accounted for. A joiner, or
 a noctty's command line, that could not be read because the process had already exited (its PID held no process when
@@ -583,7 +583,7 @@ public static class GuiHiddenRunnerNative {
         public bool Stopped;
         readonly List<JoinedProcess> joined = new List<JoinedProcess>();
         readonly List<JoinedProcess> opened = new List<JoinedProcess>();
-        // `appPath` and `cliPath` are the staged copy's noctty.exe and noctty.com; a noctty joiner is in the copy only
+        // `appPath` and `cliPath` are the staged copy's termarchy.exe and termarchy.com; a noctty joiner is in the copy only
         // when its image is one of them by path and identity.
         public JobWatch(IntPtr job, string systemCmd, string flagDirectory, string appPath, string cliPath) {
             this.job = job; this.systemCmd = systemCmd; this.flagDirectory = flagDirectory;
@@ -652,9 +652,9 @@ public static class GuiHiddenRunnerNative {
             int imageStatus;
             if (imagePath == null) imagePath = NtImagePathOf(h, out imageStatus);
             row.Image = imagePath == null ? null : Path.GetFileName(imagePath);
-            if (row.Image != null && (string.Equals(row.Image, "noctty.exe", StringComparison.OrdinalIgnoreCase) || string.Equals(row.Image, "noctty.com", StringComparison.OrdinalIgnoreCase))) {
+            if (row.Image != null && (string.Equals(row.Image, "termarchy.exe", StringComparison.OrdinalIgnoreCase) || string.Equals(row.Image, "termarchy.com", StringComparison.OrdinalIgnoreCase))) {
                 row.IsNoctty = true;
-                row.InCopy = string.Equals(row.Image, "noctty.exe", StringComparison.OrdinalIgnoreCase) ? SameImage(imagePath, appPath, appId) : SameImage(imagePath, cliPath, cliId);
+                row.InCopy = string.Equals(row.Image, "termarchy.exe", StringComparison.OrdinalIgnoreCase) ? SameImage(imagePath, appPath, appId) : SameImage(imagePath, cliPath, cliId);
                 string commandLine = CommandLineOf(h, out readError);
                 if (commandLine == null) { GetSystemTimePreciseAsFileTime(out failedAt); row.ExitedBeforeRead = ExitedBeforeStop(h, c, failedAt, CommandLineReadEnded(readError), () => StopAt, OpenWaiting); }
                 row.Argv = SplitCommandLine(commandLine);
@@ -683,7 +683,7 @@ public static class GuiHiddenRunnerNative {
             lock (joined) {
                 if (Stopped && rolePid != 0) {
                     var apps = joined.FindAll(r => r.Pid == rolePid && r.Creation == roleCreation && r.Parent == leafPid &&
-                        r.InCopy && string.Equals(r.Image, "noctty.exe", StringComparison.OrdinalIgnoreCase));
+                        r.InCopy && string.Equals(r.Image, "termarchy.exe", StringComparison.OrdinalIgnoreCase));
                     if (apps.Count == 1 && apps[0].Handle != IntPtr.Zero) {
                         // Job accounting cannot substitute for a full exit code from this exact, signalled handle.
                         IntPtr handle = apps[0].Handle;
@@ -834,8 +834,8 @@ function New-GuiHiddenCopy([string] $Bin, [string] $Copy, [System.Collections.ID
 
 # The files of a copy that are hashed at validation, at staging and when each leaf ends: name and Build key.
 $script:GuiHiddenBuildFiles = @(
-    [pscustomobject]@{ Name = 'noctty.exe'; Key = 'exeSha256' }
-    [pscustomobject]@{ Name = 'noctty.com'; Key = 'cliSha256' }
+    [pscustomobject]@{ Name = 'termarchy.exe'; Key = 'exeSha256' }
+    [pscustomobject]@{ Name = 'termarchy.com'; Key = 'cliSha256' }
     [pscustomobject]@{ Name = 'conpty.dll'; Key = 'conptyDllSha256' }
     [pscustomobject]@{ Name = 'OpenConsole.exe'; Key = 'openConsoleSha256' }
 )
@@ -894,7 +894,7 @@ function Invoke-GuiHiddenRoleSupervisor([string[]] $Arguments) {
 
 function Write-GuiHiddenRoleManifest($Rows, [hashtable] $Launcher, [int] $LeafPid, [string] $Run, [string] $Logs, [switch] $NoLaunch) {
     $app = @($Rows | Where-Object {
-        $_.InCopy -and $_.Image -ieq 'noctty.exe' -and $_.Parent -eq $LeafPid -and
+        $_.InCopy -and $_.Image -ieq 'termarchy.exe' -and $_.Parent -eq $LeafPid -and
             $Launcher.ContainsKey($_.Pid) -and $Launcher[$_.Pid] -eq $_.Creation
     })
     if ($Launcher.Count -ne 1 -or $app.Count -ne 1 -or $null -eq $app[0].Exit) {
@@ -911,12 +911,12 @@ function Write-GuiHiddenRoleManifest($Rows, [hashtable] $Launcher, [int] $LeafPi
 
 # The leaf's verdict on its job's processes (design §4.1): every joiner read; every cmd read, System32's (its loaded
 # image by path and identity, and its command line) and with /D before its payload, at least `ExpectedShells` of them;
-# every noctty.exe or noctty.com in the copy (image path and identity), keeping the argument rule
+# every termarchy.exe or termarchy.com in the copy (image path and identity), keeping the argument rule
 # (Get-InteractiveWin11HostedArgumentRefusal, with `Token`), and accounted for by one of exactly three routes:
 # - the launcher recorded it (its PID and creation time, written before it ran);
-# - a noctty.com that a shell inside the terminal started: the shell (System32 cmd with /D, or powershell.exe or
-#   pwsh.exe) is the exact child of an accounted noctty.exe, and is not the leaf (shell-command's PATH lookup, §4.2);
-# - a noctty.exe that an accounted noctty.com forwarded (its exact child).
+# - a termarchy.com that a shell inside the terminal started: the shell (System32 cmd with /D, or powershell.exe or
+#   pwsh.exe) is the exact child of an accounted termarchy.exe, and is not the leaf (shell-command's PATH lookup, §4.2);
+# - a termarchy.exe that an accounted termarchy.com forwarded (its exact child).
 # "Exact child": the child's parent PID is a read joiner created no later than the child, so a reused PID cannot
 # vouch. Anything else fails, whoever started it (H2 on #740; Opus M1: a leaf's own shell starting noctty).
 # A joiner the reader could not read because it had already exited (`ExitedBeforeRead`: its open found no process under
@@ -928,9 +928,9 @@ function Write-GuiHiddenRoleManifest($Rows, [hashtable] $Launcher, [int] $LeafPi
 # copy or accounting rule (council no-seat N6). Of the rules that need its command line, a noctty's argument rule is
 # excused when that read failed on its exit, but a cmd's shell rule, which is one too, applies and fails it. An exited one vouches for no child (`parentOf`), not
 # even a noctty whose image was read and whose command line was not, though a launcher record still accounts for that
-# noctty itself (CodeRabbit and Sourcery on #752). The one exception: an accounted noctty.com so exited still vouches
-# for the exact child noctty.exe it forwarded when that child's own arguments were read and kept the argument rule,
-# since noctty.com forwards its command line verbatim (`exitedForwarder`, council no-seat N7). A cmd whose command line was not read still fails the leaf whether
+# noctty itself (CodeRabbit and Sourcery on #752). The one exception: an accounted termarchy.com so exited still vouches
+# for the exact child termarchy.exe it forwarded when that child's own arguments were read and kept the argument rule,
+# since termarchy.com forwards its command line verbatim (`exitedForwarder`, council no-seat N7). A cmd whose command line was not read still fails the leaf whether
 # or not it had exited, since its /D is what the shell rule proves.
 function Get-GuiHiddenProcessVerdict($Rows, [hashtable] $Launcher, [int] $TotalProcesses, [int] $ExpectedShells, [string] $Token, [int] $LeafPid) {
     # A joiner counts as read only with its image too: one whose image could not be read (opened and pinned, but
@@ -949,14 +949,14 @@ function Get-GuiHiddenProcessVerdict($Rows, [hashtable] $Launcher, [int] $TotalP
         if ($null -eq $parent -or $parent.ExitedBeforeRead -eq $true -or $parent.Pid -eq $Row.Pid -or $parent.Creation -gt $Row.Creation) { return $null }
         return $parent
     }
-    # Council no-seat N7: a noctty.com not running a CLI action returns right after CreateProcessW, so it may exit before
+    # Council no-seat N7: a termarchy.com not running a CLI action returns right after CreateProcessW, so it may exit before
     # its command line is read, and `parentOf` drops it. It forwards its command line verbatim, so such a CLI, read
     # (its image) and exited with its command line unread, is the exact parent the forward rule may still take for a
-    # noctty.exe whose own arguments were read and kept the argument rule.
+    # termarchy.exe whose own arguments were read and kept the argument rule.
     $exitedForwarder = {
         param($Row)
         $cli = $byPid[$Row.Parent]
-        if ($null -eq $cli -or $cli.Pid -eq $Row.Pid -or $cli.Creation -gt $Row.Creation -or $cli.Image -ine 'noctty.com' -or
+        if ($null -eq $cli -or $cli.Pid -eq $Row.Pid -or $cli.Creation -gt $Row.Creation -or $cli.Image -ine 'termarchy.com' -or
             $cli.ExitedBeforeRead -ne $true -or ($null -ne $cli.Argv -and $cli.Argv.Count -ge 1)) { return $null }
         return $cli
     }
@@ -971,15 +971,15 @@ function Get-GuiHiddenProcessVerdict($Rows, [hashtable] $Launcher, [int] $TotalP
         $recorded = $Launcher.ContainsKey($row.Pid) -and $Launcher[$row.Pid] -eq $row.Creation
         $parent = & $parentOf $row
         $viaShell = $false; $forwarded = $false
-        if ($null -ne $parent -and $row.Image -ieq 'noctty.com' -and $parent.Pid -ne $LeafPid) {
+        if ($null -ne $parent -and $row.Image -ieq 'termarchy.com' -and $parent.Pid -ne $LeafPid) {
             $shellOk = $(if ($parent.IsCmd) { $parent.CmdRead -and $parent.CmdSystem -and $parent.CmdAutoRunOff } else { $parent.Image -ieq 'powershell.exe' -or $parent.Image -ieq 'pwsh.exe' })
             $terminal = & $parentOf $parent
-            $viaShell = $shellOk -and $null -ne $terminal -and $terminal.Image -ieq 'noctty.exe' -and $accounted.ContainsKey($terminal.Pid)
+            $viaShell = $shellOk -and $null -ne $terminal -and $terminal.Image -ieq 'termarchy.exe' -and $accounted.ContainsKey($terminal.Pid)
         }
-        if ($null -ne $parent -and $row.Image -ieq 'noctty.exe') {
-            $forwarded = $parent.Image -ieq 'noctty.com' -and $accounted.ContainsKey($parent.Pid)
+        if ($null -ne $parent -and $row.Image -ieq 'termarchy.exe') {
+            $forwarded = $parent.Image -ieq 'termarchy.com' -and $accounted.ContainsKey($parent.Pid)
         }
-        elseif ($row.Image -ieq 'noctty.exe' -and $argvKept) {
+        elseif ($row.Image -ieq 'termarchy.exe' -and $argvKept) {
             $cli = & $exitedForwarder $row
             $forwarded = $null -ne $cli -and $accounted.ContainsKey($cli.Pid)
         }
@@ -1157,10 +1157,10 @@ function Invoke-GuiHiddenLeaf($Leaf, [string] $Bin, [System.Collections.IDiction
         if ($desktop -eq [IntPtr]::Zero) { throw 'CreateDesktop failed.' }
         $job = [GuiHiddenRunnerNative]::CreateRunJob()
         $systemCmd = Join-Path ([Environment]::GetFolderPath('System')) 'cmd.exe'
-        $watch = [GuiHiddenRunnerNative+JobWatch]::new($job, $systemCmd, $run, (Join-Path $copy 'noctty.exe'), (Join-Path $copy 'noctty.com'))
+        $watch = [GuiHiddenRunnerNative+JobWatch]::new($job, $systemCmd, $run, (Join-Path $copy 'termarchy.exe'), (Join-Path $copy 'termarchy.com'))
         $leafEnvironment = [ordered]@{
             NOCTTY_GUI_HIDDEN_DESKTOP = "WinSta0\$desktopName"
-            NOCTTY_GUI_HIDDEN_EXE = (Join-Path $copy 'noctty.exe')
+            NOCTTY_GUI_HIDDEN_EXE = (Join-Path $copy 'termarchy.exe')
             NOCTTY_GUI_HIDDEN_RUN = $run
             NOCTTY_INTERACTIVE_MEASURE_AUMID = '1'
             LOCALAPPDATA = (Join-Path $run 'localappdata')

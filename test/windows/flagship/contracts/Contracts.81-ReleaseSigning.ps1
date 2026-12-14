@@ -1136,7 +1136,7 @@ try {
     # (3) The build wrapper keeps the PFX settings from zig build and hands
     # them to the packager, here a stand-in that reports what it received.
     $wrapperBin = Join-Path $signingEnvWrapperRepo 'zig-out\bin'
-    foreach ($runtimeFile in @('noctty.com', 'noctty.exe', 'noctty-terminal-handoff-proxy.dll')) {
+    foreach ($runtimeFile in @('termarchy.com', 'termarchy.exe', 'noctty-terminal-handoff-proxy.dll')) {
         $runtimePath = Join-Path $wrapperBin $runtimeFile
         [void][IO.Directory]::CreateDirectory((Split-Path -Parent $runtimePath))
         [IO.File]::WriteAllText($runtimePath, 'stand-in')

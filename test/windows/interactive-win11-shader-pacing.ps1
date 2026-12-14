@@ -197,19 +197,19 @@ if ($Binary) {
     $Binary = [IO.Path]::GetFullPath($Binary)
     $portableBin = Join-Path $layout.Temp ('portable-' + [guid]::NewGuid().ToString('N'))
     [void](New-Item -ItemType Directory -Path $portableBin)
-    Copy-Item -LiteralPath $Binary -Destination (Join-Path $portableBin 'noctty.exe')
-    foreach ($name in @('noctty.com', 'conpty.dll', 'OpenConsole.exe')) {
+    Copy-Item -LiteralPath $Binary -Destination (Join-Path $portableBin 'termarchy.exe')
+    foreach ($name in @('termarchy.com', 'conpty.dll', 'OpenConsole.exe')) {
         $source = Join-Path (Split-Path $Binary) $name
         if (Test-Path -LiteralPath $source -PathType Leaf) { Copy-Item -LiteralPath $source -Destination $portableBin }
     }
     Set-Content -LiteralPath (Join-Path $portableBin 'noctty.portable') -Value 'isolated shader pacing comparison'
-    if ((Get-FileHash -LiteralPath $Binary).Hash -ne (Get-FileHash -LiteralPath (Join-Path $portableBin 'noctty.exe')).Hash) { throw 'Copied shader binary differs.' }
+    if ((Get-FileHash -LiteralPath $Binary).Hash -ne (Get-FileHash -LiteralPath (Join-Path $portableBin 'termarchy.exe')).Hash) { throw 'Copied shader binary differs.' }
     $share = Join-Path (Split-Path (Split-Path $Binary)) 'share'
     if (Test-Path -LiteralPath $share) { Copy-Item -LiteralPath $share -Destination $portableBin -Recurse }
-    $exePath = Join-Path $portableBin 'noctty.exe'
+    $exePath = Join-Path $portableBin 'termarchy.exe'
 }
 Assert-InteractiveWin11ExeExists -ExePath $exePath
-$commandPath = Join-Path (Split-Path -Parent $exePath) 'noctty.com'
+$commandPath = Join-Path (Split-Path -Parent $exePath) 'termarchy.com'
 $versionText = & $commandPath +version | Out-String
 if ($LASTEXITCODE -ne 0) { throw "noctty +version failed with exit code $LASTEXITCODE" }
 if ($versionText -notmatch 'custom shaders: enabled') {

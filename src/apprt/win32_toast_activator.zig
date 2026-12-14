@@ -11,7 +11,7 @@
 //! `INotificationActivationCallback::Activate` with the toast's launch string.
 //! If no running process registered the class object, COM starts the
 //! `LocalServer32` command and appends ` -Embedding` to it, so a cold start
-//! sees `noctty.exe -ToastActivated -Embedding`.
+//! sees `termarchy.exe -ToastActivated -Embedding`.
 //!
 //! Only an installed, non-elevated copy registers anything (`shouldRegister`):
 //! the installer writes the CLSID and the shortcut property, and the copy
@@ -317,15 +317,15 @@ fn lockServer(_: *IClassFactory, _: BOOL) callconv(.winapi) HRESULT {
 
 test "toast activator LocalServer32 command quotes the exe and adds -ToastActivated" {
     const alloc = std.testing.allocator;
-    const command = try localServerCommand(alloc, "C:\\Program Files\\noctty\\noctty.exe");
+    const command = try localServerCommand(alloc, "C:\\Program Files\\noctty\\termarchy.exe");
     defer alloc.free(command);
-    try std.testing.expectEqualStrings("\"C:\\Program Files\\noctty\\noctty.exe\" -ToastActivated", command);
+    try std.testing.expectEqualStrings("\"C:\\Program Files\\noctty\\termarchy.exe\" -ToastActivated", command);
     // A cold start then sees the switch, with COM's -Embedding after it.
-    try std.testing.expect(hasLaunchSwitch(&.{ "noctty.exe", "-ToastActivated", "-Embedding" }));
-    try std.testing.expect(hasLaunchSwitch(&.{ "noctty.exe", "-toastactivated" }));
-    try std.testing.expect(!hasLaunchSwitch(&.{ "noctty.exe", "-Embedding" }));
-    try std.testing.expect(!hasLaunchSwitch(&.{ "noctty.exe", "-e", "cmd.exe", "-ToastActivated" }));
-    try std.testing.expect(!hasLaunchSwitch(&.{"noctty.exe"}));
+    try std.testing.expect(hasLaunchSwitch(&.{ "termarchy.exe", "-ToastActivated", "-Embedding" }));
+    try std.testing.expect(hasLaunchSwitch(&.{ "termarchy.exe", "-toastactivated" }));
+    try std.testing.expect(!hasLaunchSwitch(&.{ "termarchy.exe", "-Embedding" }));
+    try std.testing.expect(!hasLaunchSwitch(&.{ "termarchy.exe", "-e", "cmd.exe", "-ToastActivated" }));
+    try std.testing.expect(!hasLaunchSwitch(&.{"termarchy.exe"}));
     try std.testing.expect(!hasLaunchSwitch(&.{}));
 }
 
@@ -336,7 +336,7 @@ test "installer toast activator CLSID matches the runtime" {
     // command, and the shortcut property on both [Icons] entries.
     const class_key = "Subkey: \"Software\\Classes\\CLSID\\{" ++ clsid_text ++ "\"";
     const server_key = "Subkey: \"Software\\Classes\\CLSID\\{" ++ clsid_text ++ "\\LocalServer32\"";
-    const server_value = "ValueData: \"\"\"{app}\\noctty.exe\"\" " ++ launch_switch ++ "\"";
+    const server_value = "ValueData: \"\"\"{app}\\termarchy.exe\"\" " ++ launch_switch ++ "\"";
     const shortcut = "AppUserModelToastActivatorCLSID: \"" ++ bare ++ "\"";
 
     var lines = std.mem.splitScalar(u8, iss, '\n');
@@ -356,7 +356,7 @@ test "installer toast activator CLSID matches the runtime" {
             try std.testing.expect(std.mem.indexOf(u8, line, server_value) != null);
             server_line = true;
         }
-        if (std.mem.startsWith(u8, line, "Name: \"{") and std.mem.indexOf(u8, line, "Filename: \"{app}\\noctty.exe\"") != null) {
+        if (std.mem.startsWith(u8, line, "Name: \"{") and std.mem.indexOf(u8, line, "Filename: \"{app}\\termarchy.exe\"") != null) {
             try std.testing.expect(std.mem.indexOf(u8, line, shortcut) != null);
             shortcuts += 1;
         }

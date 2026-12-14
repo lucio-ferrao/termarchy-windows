@@ -69,7 +69,7 @@ finally {
         (Get-FileHash -LiteralPath $transcriptPath -Algorithm SHA256).Hash.ToLowerInvariant()
     } else { $null }
 
-    $packageRelativePath = "$stageRelativePath/noctty/noctty.exe"
+    $packageRelativePath = "$stageRelativePath/noctty/termarchy.exe"
     $packagePath = Join-Path $repoRoot $packageRelativePath
     $packageHash = if ($commit -and (Test-Path -LiteralPath $packagePath -PathType Leaf)) {
         (Get-FileHash -LiteralPath $packagePath -Algorithm SHA256).Hash.ToLowerInvariant()

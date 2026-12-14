@@ -71,7 +71,7 @@ $checksumsPath = Join-Path $stageBase (New-WindowsPackageArtifactName -Version $
 $releaseIconPath = Join-Path $stageBase "noctty-icon.svg"
 $zigOutBin = Join-Path $repoRoot "zig-out/bin"
 $zigOutShare = Join-Path $repoRoot "zig-out/share"
-$exePath = Join-Path $zigOutBin "noctty.exe"
+$exePath = Join-Path $zigOutBin "termarchy.exe"
 $buildCapabilitiesPath = Join-Path $zigOutBin "noctty-build-capabilities.json"
 # The Monokai Pro license prohibits redistribution (https://monokai.pro/license).
 # Remove-UndistributableThemes takes these out of the stage and fails closed.
@@ -94,8 +94,8 @@ $themesExcludedFromDistribution = @(
 # Paths under zig-out\bin; each is staged at the portable root under its leaf
 # name.
 $runtimeFiles = @(
-    "noctty.com",
-    "noctty.exe",
+    "termarchy.com",
+    "termarchy.exe",
     # Nothing under the retired name ghostty-vt.dll: v1.4.100 dropped the
     # placeholder the portable ZIP carried there, and zig-out\bin\ghostty-vt.dll,
     # the -Demit-lib-vt=true library, never ships
@@ -129,7 +129,7 @@ $signingPfxPassword = if ($env:WINDOWS_CODESIGN_PFX_PASSWORD) {
 }
 # The PFX settings are for signtool alone, which Invoke-SignFile hands them on
 # its command line. The main try below takes them out of this process's
-# environment before its first child (zig build, noctty.com +version, ISCC),
+# environment before its first child (zig build, termarchy.com +version, ISCC),
 # and its finally puts the caller's values back, absent ones as absent, so an
 # in-process caller keeps them. In between nothing may read them from the
 # environment: Get-SigningConfig tells Get-ArtifactSigningConfiguration which
@@ -606,8 +606,8 @@ function Write-PortablePayloadManifest {
         [System.StringComparer]::Ordinal
     )
     foreach ($name in @(
-        "noctty.com",
-        "noctty.exe",
+        "termarchy.com",
+        "termarchy.exe",
         "ghostty-vt.dll",
         "noctty-terminal-handoff-proxy.dll",
         "conpty.dll",
@@ -766,13 +766,13 @@ try {
         }
     }
 
-    # Portable staging's downgrade guard reads noctty.exe's fixed PE version.
+    # Portable staging's downgrade guard reads termarchy.exe's fixed PE version.
     # Check both the display string and numeric fields, including the zero
     # fourth component, before producing any release artifacts.
-    $stagedVersion = (Get-Item -LiteralPath (Join-Path $portableRoot "noctty.exe")).VersionInfo
+    $stagedVersion = (Get-Item -LiteralPath (Join-Path $portableRoot "termarchy.exe")).VersionInfo
     $numericVersion = "$($stagedVersion.FileMajorPart).$($stagedVersion.FileMinorPart).$($stagedVersion.FileBuildPart)"
     if ($stagedVersion.FileVersion -cne $Version -or $numericVersion -cne $Version -or $stagedVersion.FilePrivatePart -ne 0) {
-        throw "Staged noctty.exe version mismatch: expected '$Version' ($Version.0), got '$($stagedVersion.FileVersion)' ($numericVersion.$($stagedVersion.FilePrivatePart))."
+        throw "Staged termarchy.exe version mismatch: expected '$Version' ($Version.0), got '$($stagedVersion.FileVersion)' ($numericVersion.$($stagedVersion.FilePrivatePart))."
     }
 
     $conptyStaged = Install-ConPtyRedist `
@@ -842,13 +842,13 @@ try {
     $hostArchitecture = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant()
     if ($hostArchitecture -eq $Architecture) {
         Write-Host "Packaging phase: verify custom shader capability"
-        $portableCommand = Join-Path $portableRoot "noctty.com"
+        $portableCommand = Join-Path $portableRoot "termarchy.com"
         $versionText = & $portableCommand +version | Out-String
         if ($LASTEXITCODE -ne 0) {
-            throw "Packaged noctty.com +version failed with exit code $LASTEXITCODE."
+            throw "Packaged termarchy.com +version failed with exit code $LASTEXITCODE."
         }
         if ($versionText -notmatch "custom shaders: enabled") {
-            throw "Packaged noctty.com does not report custom shader support."
+            throw "Packaged termarchy.com does not report custom shader support."
         }
     }
     else {
@@ -895,8 +895,8 @@ try {
     # directory of their own and ship as one zip.
     Write-Host "Packaging phase: create symbols zip"
     $symbolsProduced = $false
-    if ($null -eq (Get-PeCodeViewIdentity -Path (Join-Path $portableRoot "noctty.exe"))) {
-        $symbolsSkipReason = "noctty.exe has no CodeView record, so this is a stripped build; build with -Dstrip=false."
+    if ($null -eq (Get-PeCodeViewIdentity -Path (Join-Path $portableRoot "termarchy.exe"))) {
+        $symbolsSkipReason = "termarchy.exe has no CodeView record, so this is a stripped build; build with -Dstrip=false."
         if ($RequireSymbols) {
             throw "Symbols are required, but $symbolsSkipReason"
         }

@@ -158,7 +158,7 @@ $script:measureContractChecks++
 $nextGeneration = Get-InteractiveWin11MeasureLayout $fixtureRoot -Head 'abcdefabcdefabcdefabcdefabcdefabcdefabcd'
 if ($nextGeneration.Root -eq $layout.Root -or -not [IO.File]::Exists($layout.Receipt)) { throw 'HEAD generations must preserve existing evidence.' }
 $script:measureContractChecks++
-Assert-MeasureContractRejected 'foreign executable' { Assert-InteractiveWin11MeasureBuild $fixtureRoot (Join-Path $fixtureRoot 'noctty.exe') }
+Assert-MeasureContractRejected 'foreign executable' { Assert-InteractiveWin11MeasureBuild $fixtureRoot (Join-Path $fixtureRoot 'termarchy.exe') }
 $exeBytes = [IO.File]::ReadAllBytes($layout.Exe)
 [IO.File]::AppendAllText($layout.Exe, 'tampered')
 Assert-MeasureContractRejected 'changed executable' { Assert-MeasureFixture }

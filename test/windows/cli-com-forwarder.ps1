@@ -1,11 +1,11 @@
 #requires -Version 7.0
 <#
 PKG-74 / D20 baseline and replacement regression harness (x64 and ARM64).
-Requires a measure-AUMID portable directory with noctty.com, noctty.exe,
+Requires a measure-AUMID portable directory with termarchy.com, termarchy.exe,
 noctty.portable and share/ghostty, plus the windowless desktop fixture built
 from test/windows/cli-com-fixture.zig. Does not build anything.
 Run: ./test/windows/cli-com-forwarder.ps1 -BinDir <portable> -OutputDir <new-dir> [-DesktopFixture <exe>] [-ThinForwarder] [-ExerciseInheritedCtrlCIgnore]
-Alternatively -ExePath <portable/noctty.com>. Evidence is retained in OutputDir.
+Alternatively -ExePath <portable/termarchy.com>. Evidence is retained in OutputDir.
 -DesktopFixture defaults to <repo>/zig-out/cli-com-fixture.exe and must exist.
 The no-action GUI case writes gui-close.json on every run: StageMs holds the
 milliseconds from just before its launch to the end of each stage it finished,
@@ -18,7 +18,7 @@ use CREATE_NO_WINDOW; Ctrl+C uses a console event. No profiles, typed shell
 commands, clipboard operations or real registration.
 
 The first cases are a mandatory setup gate that runs a windowless fixture in
-place of noctty.exe: no real GUI window or failure dialog is created until the
+place of termarchy.exe: no real GUI window or failure dialog is created until the
 gate has shown that the launcher keeps the hidden desktop. -ProveDesktopOnly
 stops after the gate. -ThinForwarder adds the fixture cases that only hold for
 the thin CreateProcessW forwarder (raw command line, stdin, full DWORD exit
@@ -84,12 +84,12 @@ if (-not $Driver) {
     Assert-Condition (Test-Path -LiteralPath $DesktopFixture -PathType Leaf) "Missing windowless desktop fixture '$DesktopFixture'. Build test/windows/cli-com-fixture.zig (see .github/workflows/cli-forwarder.yml) and pass -DesktopFixture."
     $DesktopFixture = (Resolve-Path -LiteralPath $DesktopFixture).Path
     if ($ExePath) {
-        Assert-Condition ([IO.Path]::GetFileName($ExePath) -eq 'noctty.com') 'ExePath must name noctty.com.'
+        Assert-Condition ([IO.Path]::GetFileName($ExePath) -eq 'termarchy.com') 'ExePath must name termarchy.com.'
         $BinDir = Split-Path -Parent (Resolve-Path -LiteralPath $ExePath).Path
     }
     Assert-Condition (-not [string]::IsNullOrWhiteSpace($BinDir)) 'Specify BinDir or ExePath.'
     $BinDir = (Resolve-Path -LiteralPath $BinDir).Path
-    foreach ($required in @('noctty.com', 'noctty.exe', 'noctty.portable')) {
+    foreach ($required in @('termarchy.com', 'termarchy.exe', 'noctty.portable')) {
         Assert-Condition (Test-Path -LiteralPath (Join-Path $BinDir $required)) "Missing portable input: $required"
     }
     $sourceShare = Join-Path $BinDir 'share'
@@ -189,8 +189,8 @@ if (-not $Driver) {
             ClipboardUnchanged = $clipboardBefore -eq $clipboardAfter
             StartupUnchanged = ($startupBefore | ConvertTo-Json -Compress) -ceq ($startupAfter | ConvertTo-Json -Compress)
             HistoryUnchanged = $null -eq $historyFailure
-            ComBytes = (Get-Item -LiteralPath (Join-Path $portable 'noctty.com')).Length
-            ComSha256 = (Get-FileHash -LiteralPath (Join-Path $portable 'noctty.com')).Hash
+            ComBytes = (Get-Item -LiteralPath (Join-Path $portable 'termarchy.com')).Length
+            ComSha256 = (Get-FileHash -LiteralPath (Join-Path $portable 'termarchy.com')).Hash
             Status = if ($failure) { 'Failed' } else { 'Passed' }
             Failure = if ($failure) { $failure.Exception.Message } else { $null }
             NativeErrorCode = if ($failure -and $failure.Exception.InnerException -is [ComponentModel.Win32Exception]) { $failure.Exception.InnerException.NativeErrorCode } else { $null }
@@ -218,8 +218,8 @@ $ctrlCIgnoredAfterReset = [ComCliNative]::CtrlCIgnored()
     ConvertTo-Json | Set-Content -LiteralPath (Join-Path $OutputDir "driver-$($DetachedOnly.IsPresent).json") -Encoding utf8NoBOM
 Assert-Condition ($ctrlCIgnoredOnEntry -or -not $ExerciseInheritedCtrlCIgnore) 'The seeded driver did not inherit the Ctrl+C ignore attribute, so the positive control proves nothing.'
 Assert-Condition (-not $ctrlCIgnoredAfterReset) 'Enabling Ctrl+C did not clear the driver''s ignore attribute.'
-$com = Join-Path $BinDir 'noctty.com'
-$gui = Join-Path $BinDir 'noctty.exe'
+$com = Join-Path $BinDir 'termarchy.com'
+$gui = Join-Path $BinDir 'termarchy.exe'
 $results = [Collections.Generic.List[object]]::new()
 $versionTimes = [Collections.Generic.List[double]]::new()
 $script:caseIndex = 0
@@ -287,10 +287,10 @@ function Test-NoHandles {
 }
 
 # Fixture cases: a copy of the launcher next to a windowless stand-in for
-# noctty.exe. Returns the launcher child; the caller disposes it.
+# termarchy.exe. Returns the launcher child; the caller disposes it.
 $fixtureBin = Join-Path $OutputDir 'fixture-bin'
-$fixtureExe = Join-Path $fixtureBin 'noctty.exe'
-$fixtureCom = Join-Path $fixtureBin 'noctty.com'
+$fixtureExe = Join-Path $fixtureBin 'termarchy.exe'
+$fixtureCom = Join-Path $fixtureBin 'termarchy.com'
 function Initialize-FixtureBin {
     [void](New-Item -ItemType Directory -Path $fixtureBin)
     Copy-Item -LiteralPath $com -Destination $fixtureCom
@@ -328,7 +328,7 @@ try {
     if (-not $DetachedOnly) {
         Initialize-FixtureBin
         # Setup gate 1 (always, before any real GUI or dialog): a no-action
-        # launch passes the hidden desktop to a detached, windowless noctty.exe
+        # launch passes the hidden desktop to a detached, windowless termarchy.exe
         # and returns at once without waiting for it.
         Test-Case 'gate: no-action launch keeps the hidden desktop and does not wait' {
             $run = Start-Fixture '--single-instance=false --class=noctty-test-pkg74-fixture' @{ HOLD_MS = 3000 }
@@ -347,7 +347,7 @@ try {
                 Assert-JobEmpty $run.Child 'the no-action fixture'
             } finally { if ($fixtureChild) { $fixtureChild.Dispose() }; $run.Child.Dispose() }
         }
-        # Setup gate 2 (thin forwarder): an action reaches noctty.exe on the same
+        # Setup gate 2 (thin forwarder): an action reaches termarchy.exe on the same
         # desktop with inherited standard handles and its exit code comes back.
         if ($ThinForwarder) {
             Test-Case 'gate: forwarded action keeps the hidden desktop, stdio and exit code' {

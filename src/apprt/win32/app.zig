@@ -14998,7 +14998,7 @@ test "win32 a DPI change holds the terminal grid from WM_GETDPISCALEDSIZE to WM_
 
 /// Which COM server, if any, started this process. COM appends -Embedding to
 /// every `LocalServer32` command, the toast activator's
-/// (`"noctty.exe" -ToastActivated`) included, so -Embedding alone does not
+/// (`"termarchy.exe" -ToastActivated`) included, so -Embedding alone does not
 /// make a terminal handoff server.
 const ComStart = enum {
     none,
@@ -15062,13 +15062,13 @@ test "-ToastActivated is a launch argument, not a config diagnostic" {
 
     // It is a toast activation start, not a terminal handoff server, though
     // COM's -Embedding is there too.
-    try std.testing.expectEqual(ComStart.toast_activator, ComStart.ofArgs(&.{ "noctty.exe", "--font-size=13", "-ToastActivated", "-Embedding" }));
-    try std.testing.expectEqual(ComStart.terminal_handoff, ComStart.ofArgs(&.{ "noctty.exe", "-Embedding" }));
-    try std.testing.expectEqual(ComStart.none, ComStart.ofArgs(&.{ "noctty.exe", "-e", "x.exe", "-ToastActivated", "-Embedding" }));
-    try std.testing.expectEqual(ComStart.none, ComStart.ofArgs(&.{"noctty.exe"}));
+    try std.testing.expectEqual(ComStart.toast_activator, ComStart.ofArgs(&.{ "termarchy.exe", "--font-size=13", "-ToastActivated", "-Embedding" }));
+    try std.testing.expectEqual(ComStart.terminal_handoff, ComStart.ofArgs(&.{ "termarchy.exe", "-Embedding" }));
+    try std.testing.expectEqual(ComStart.none, ComStart.ofArgs(&.{ "termarchy.exe", "-e", "x.exe", "-ToastActivated", "-Embedding" }));
+    try std.testing.expectEqual(ComStart.none, ComStart.ofArgs(&.{"termarchy.exe"}));
 
     // The settings save target stops where the loader stops.
-    const saved = try cliConfigFileOverrideArgs(alloc, &.{ "noctty.exe", "--config-file=C:\\a.conf", "-ToastActivated", "--config-file=C:\\b.conf" });
+    const saved = try cliConfigFileOverrideArgs(alloc, &.{ "termarchy.exe", "--config-file=C:\\a.conf", "-ToastActivated", "--config-file=C:\\b.conf" });
     defer if (saved) |path| alloc.free(path);
     try std.testing.expect(std.mem.endsWith(u8, saved.?, "a.conf"));
 }

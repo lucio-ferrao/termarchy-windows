@@ -33,7 +33,7 @@ $statePath = Join-Path $stateDir 'session-state.json'
 $runs = [Collections.Generic.List[object]]::new()
 $instanceClass = "noctty-interactive-$($layout.SandboxId)"
 function Get-SessionAutomationSnapshot([string]$Name, [DateTime]$Deadline) {
-    $cli = Join-Path (Split-Path -Parent $exe) 'noctty.com'
+    $cli = Join-Path (Split-Path -Parent $exe) 'termarchy.com'
     if (-not (Test-Path -LiteralPath $cli)) { throw "Missing automation CLI shim: $cli" }
     $lastError = ''
     foreach ($attempt in 1..3) {

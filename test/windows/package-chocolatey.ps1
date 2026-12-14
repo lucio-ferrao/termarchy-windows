@@ -223,7 +223,7 @@ try {
     # What the generated script finds on the machine about noctty. By default noctty is not running,
     # so the guard has nothing to do. Registry values are the install location under HKLM (in the
     # 64-bit view only, where Setup writes it; 'throw' = the key cannot be read) and HKCU and the
-    # default terminal; Embedding lists the running noctty.exe processes its default-terminal check
+    # default terminal; Embedding lists the running termarchy.exe processes its default-terminal check
     # finds ('throw' = that query fails); WindowClass is the class of this process's console window
     # ($null = no console window); Created gives the start time of each process in the chain
     # (default: each ancestor an hour older than its child).
@@ -360,15 +360,15 @@ try {
     # other terminal (including a sibling folder that merely shares the name prefix) it proceeds.
     # A refusal has to be the guard's own message: any other error fails the case.
     $nocttyDir = Join-Path $(if ($env:ProgramW6432) { $env:ProgramW6432 } else { $env:ProgramFiles }) 'noctty'
-    $nocttyExe = Join-Path $nocttyDir 'noctty.exe'
+    $nocttyExe = Join-Path $nocttyDir 'termarchy.exe'
     $customDir = 'D:\Apps\noctty'
-    $customExe = Join-Path $customDir 'noctty.exe'
+    $customExe = Join-Path $customDir 'termarchy.exe'
     # Each refusal has its own message, so a case fails when one is given for another.
     $insideMessage = '*cannot be upgraded from one of its own windows*'
     $handoffMessage = '*noctty is your default terminal and is hosting console windows*'
     $unreadableMessage = '*the process list could not be read*'
     $comServer = [pscustomobject] @{ ExecutablePath = $nocttyExe; CommandLine = "`"$nocttyExe`" -Embedding" }
-    $strayServer = [pscustomobject] @{ ExecutablePath = Join-Path "$nocttyDir-portable" 'noctty.exe'; CommandLine = '"noctty.exe" -Embedding' }
+    $strayServer = [pscustomobject] @{ ExecutablePath = Join-Path "$nocttyDir-portable" 'termarchy.exe'; CommandLine = '"termarchy.exe" -Embedding' }
     # COM appends -Embedding to every server it starts, the toast activator included.
     $toastServer = [pscustomobject] @{ ExecutablePath = $nocttyExe; CommandLine = "`"$nocttyExe`" -ToastActivated -Embedding" }
     $plainInstance = [pscustomobject] @{ ExecutablePath = $nocttyExe; CommandLine = "`"$nocttyExe`"" }
@@ -377,26 +377,26 @@ try {
     $paneToastCommand = [pscustomobject] @{ ExecutablePath = $nocttyExe; CommandLine = "`"$nocttyExe`" -Embedding -e cmd.exe /k echo -ToastActivated" }
     # ...and from after the executable, whose path may itself contain " -e ".
     $oddDir = 'D:\Tools -e x\noctty'
-    $oddServer = [pscustomobject] @{ ExecutablePath = Join-Path $oddDir 'noctty.exe'; CommandLine = "`"$(Join-Path $oddDir 'noctty.exe')`" -Embedding" }
+    $oddServer = [pscustomobject] @{ ExecutablePath = Join-Path $oddDir 'termarchy.exe'; CommandLine = "`"$(Join-Path $oddDir 'termarchy.exe')`" -Embedding" }
     $ownWindow = @($shellChain[0], $nocttyExe, $shellChain[1])
     # The default-terminal handoff: noctty is the default terminal, its COM server runs, and this
     # console is a pseudo console. Each case below removes one of those conditions.
     $handoff = @{ Running = $true; DelegationTerminal = $nocttyClsid; Embedding = @($comServer); WindowClass = 'PseudoConsoleWindow' }
     $guardCases = @(
         @{ Name = 'noctty is not running (nothing to close, so no process query, even if it would fail)'; Chain = 'throw'; Noctty = @{}; Message = $null },
-        @{ Name = 'noctty.exe is an ancestor'; Chain = $ownWindow; Noctty = @{ Running = $true }; Message = $insideMessage },
+        @{ Name = 'termarchy.exe is an ancestor'; Chain = $ownWindow; Noctty = @{ Running = $true }; Message = $insideMessage },
         @{ Name = 'the process list cannot be read while noctty runs'; Chain = 'throw'; Noctty = @{ Running = $true }; Message = $unreadableMessage },
         # Processes the caller cannot open (another user's, protected ones) report no executable path.
         @{ Name = 'an ancestor reports no executable path'; Chain = @($shellChain[0], $null, $shellChain[1]); Noctty = @{ Running = $true }; Message = $null },
-        @{ Name = 'noctty.exe is an ancestor above one that reports no executable path'; Chain = @($shellChain[0], $null, $nocttyExe, $shellChain[1]); Noctty = @{ Running = $true }; Message = $insideMessage },
+        @{ Name = 'termarchy.exe is an ancestor above one that reports no executable path'; Chain = @($shellChain[0], $null, $nocttyExe, $shellChain[1]); Noctty = @{ Running = $true }; Message = $insideMessage },
         # An unknown start time cannot show a reused process ID, so the walk goes on past it.
-        @{ Name = 'noctty.exe is an ancestor above one that reports no start time'; Chain = @($shellChain[0], 'C:\Windows\System32\cmd.exe', $nocttyExe, $shellChain[1]); Noctty = @{ Running = $true; Created = @($baseTime, $null, $baseTime.AddHours(-2), $baseTime.AddHours(-3)) }; Message = $insideMessage },
-        @{ Name = 'a sibling folder shares the name prefix'; Chain = @($shellChain[0], (Join-Path "$nocttyDir-portable" 'noctty.exe')); Noctty = @{ Running = $true }; Message = $null },
+        @{ Name = 'termarchy.exe is an ancestor above one that reports no start time'; Chain = @($shellChain[0], 'C:\Windows\System32\cmd.exe', $nocttyExe, $shellChain[1]); Noctty = @{ Running = $true; Created = @($baseTime, $null, $baseTime.AddHours(-2), $baseTime.AddHours(-3)) }; Message = $insideMessage },
+        @{ Name = 'a sibling folder shares the name prefix'; Chain = @($shellChain[0], (Join-Path "$nocttyDir-portable" 'termarchy.exe')); Noctty = @{ Running = $true }; Message = $null },
         @{ Name = 'an ordinary terminal runs it'; Chain = $shellChain; Noctty = @{ Running = $true }; Message = $null },
         @{ Name = 'noctty is installed in a custom directory (machine-wide)'; Chain = @($shellChain[0], $customExe, $shellChain[1]); Noctty = @{ Running = $true; InstallLocation = "$customDir\" }; Message = $insideMessage },
         @{ Name = 'noctty is installed in a custom directory (this user only)'; Chain = @($shellChain[0], $customExe, $shellChain[1]); Noctty = @{ Running = $true; InstallLocationUser = $customDir }; Message = $insideMessage },
         @{ Name = 'the registered install is elsewhere than the default directory'; Chain = $ownWindow; Noctty = @{ Running = $true; InstallLocation = $customDir }; Message = $null },
-        @{ Name = 'the machine-wide install location wins over the user one'; Chain = @($shellChain[0], 'E:\Other\noctty\noctty.exe', $shellChain[1]); Noctty = @{ Running = $true; InstallLocation = $customDir; InstallLocationUser = 'E:\Other\noctty' }; Message = $null },
+        @{ Name = 'the machine-wide install location wins over the user one'; Chain = @($shellChain[0], 'E:\Other\noctty\termarchy.exe', $shellChain[1]); Noctty = @{ Running = $true; InstallLocation = $customDir; InstallLocationUser = 'E:\Other\noctty' }; Message = $null },
         @{ Name = 'the machine-wide uninstall key cannot be read'; Chain = $shellChain; Noctty = @{ Running = $true; InstallLocation = 'throw' }; Message = $null },
         @{ Name = 'the machine-wide uninstall key cannot be read and noctty is installed for this user only'; Chain = @($shellChain[0], $customExe, $shellChain[1]); Noctty = @{ Running = $true; InstallLocation = 'throw'; InstallLocationUser = $customDir }; Message = $insideMessage },
         @{ Name = 'a parent process ID has been reused by a newer process'; Chain = $ownWindow; Noctty = @{ Running = $true; Created = @($baseTime, $baseTime.AddHours(1), $baseTime.AddHours(-2)) }; Message = $null },

@@ -102,7 +102,7 @@ try {
         Assert-True (Test-InteractiveWin11SamePath $shortInner $longInner.ToUpperInvariant()) 'paths compare without regard to case'
         Assert-True (-not (Test-InteractiveWin11SamePath $shortInner $shortScratch)) 'a different directory is not the same path'
         $shortRepo = Join-Path $shortInner 'repo'
-        $shortExe = Join-Path $shortRepo ('.sandbox\interactive-measure\' + ('a' * 40) + '\prefix\bin\noctty.exe')
+        $shortExe = Join-Path $shortRepo ('.sandbox\interactive-measure\' + ('a' * 40) + '\prefix\bin\termarchy.exe')
         Assert-True (Test-InteractiveWin11SamePath (Get-InteractiveWin11MeasureRepoForExe $shortExe) (Join-Path $longInner 'repo')) 'the measurement repository recovered from an 8.3 spelling is the long one'
     }
 } finally { Remove-Item -LiteralPath $shortScratch -Recurse -Force -ErrorAction SilentlyContinue }
@@ -117,7 +117,7 @@ foreach ($name in @('NOCTTY_GUI_HIDDEN_DESKTOP', 'NOCTTY_GUI_HIDDEN_EXE', 'NOCTT
 $hostedScratch = Join-Path ([IO.Path]::GetTempPath()) ('noctty-hosted-selftest-' + [guid]::NewGuid().ToString('N'))
 try {
     [void](New-Item -ItemType Directory -Path $hostedScratch)
-    $hostedExe = Join-Path $hostedScratch 'noctty.exe'
+    $hostedExe = Join-Path $hostedScratch 'termarchy.exe'
     $env:NOCTTY_GUI_HIDDEN_DESKTOP = 'WinSta0\noctty-gh-' + ('0' * 32)
     $env:NOCTTY_GUI_HIDDEN_EXE = $hostedExe
     $env:NOCTTY_GUI_HIDDEN_RUN = $hostedScratch
@@ -191,7 +191,7 @@ Assert-Equal $defaultBuildInputs.Count 3 'default build inputs should track buil
 Assert-Equal $defaultBuildInputs[0] (Join-Path $layout.RepoRoot 'build.zig') 'default build inputs should include build.zig'
 Assert-Equal $defaultBuildInputs[1] (Join-Path $layout.RepoRoot 'build.zig.zon') 'default build inputs should include build.zig.zon'
 Assert-Equal $defaultBuildInputs[2] (Join-Path $layout.RepoRoot 'src') 'default build inputs should include src'
-Assert-Equal (Get-InteractiveWin11ExePath -RepoRoot $layout.RepoRoot) (Get-InteractiveWin11NormalizedPath -Path (Join-Path $layout.RepoRoot 'zig-out\bin\noctty.exe')) 'exe path helper should normalize the expected build output path'
+Assert-Equal (Get-InteractiveWin11ExePath -RepoRoot $layout.RepoRoot) (Get-InteractiveWin11NormalizedPath -Path (Join-Path $layout.RepoRoot 'zig-out\bin\termarchy.exe')) 'exe path helper should normalize the expected build output path'
 
 $scratchRepo = Join-Path $env:TEMP 'noctty-interactive-win11-test'
 $scratchLayout = Get-InteractiveWin11SandboxLayout -RepoRoot $scratchRepo
@@ -231,9 +231,9 @@ Assert-True (Test-Path $escapeRoot) 'refused sandbox target should not be delete
 $launchScratch = Join-Path $env:TEMP 'noctty-interactive-win11-launch-test'
 Remove-Item -LiteralPath $launchScratch -Recurse -Force -ErrorAction SilentlyContinue
 
-$missingExe = Join-Path $launchScratch 'zig-out\bin\noctty.exe'
-$existingExe = Join-Path $launchScratch 'ready\zig-out\bin\noctty.exe'
-$directoryExe = Join-Path $launchScratch 'dir\zig-out\bin\noctty.exe'
+$missingExe = Join-Path $launchScratch 'zig-out\bin\termarchy.exe'
+$existingExe = Join-Path $launchScratch 'ready\zig-out\bin\termarchy.exe'
+$directoryExe = Join-Path $launchScratch 'dir\zig-out\bin\termarchy.exe'
 $staleInputDir = Join-Path $launchScratch 'stale\src'
 $staleInputFile = Join-Path $staleInputDir 'win32.zig'
 $metadataInputDir = Join-Path $launchScratch 'metadata\src'
@@ -290,7 +290,7 @@ try {
 }
 catch {
     $missingBinaryBlocked = $true
-    Assert-True ($_.Exception.Message -like '*noctty.exe*') 'missing binary with no-build should mention noctty.exe'
+    Assert-True ($_.Exception.Message -like '*termarchy.exe*') 'missing binary with no-build should mention termarchy.exe'
 }
 
 Assert-True $missingBinaryBlocked 'missing binary with no-build should throw'
@@ -347,7 +347,7 @@ Remove-Item -LiteralPath $moduleScratch -Recurse -Force -ErrorAction SilentlyCon
 $conptyScratch = Join-Path $env:TEMP 'noctty-interactive-win11-conpty-preflight-test'
 Remove-Item -LiteralPath $conptyScratch -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force -Path $conptyScratch | Out-Null
-$conptyExe = Join-Path $conptyScratch 'noctty.exe'
+$conptyExe = Join-Path $conptyScratch 'termarchy.exe'
 Set-Content -Path $conptyExe -Value 'stub'
 Assert-InteractiveWin11ExeExists -ExePath $conptyExe -AllowInboxConPty
 foreach ($missing in @('conpty.dll', 'OpenConsole.exe')) {
@@ -375,7 +375,7 @@ Assert-True (Test-InteractiveWin11SamePath (Get-InteractiveWin11MeasureRepoForEx
 $savedHostedExe = $env:NOCTTY_GUI_HIDDEN_EXE; $savedHostedDesktop = $env:NOCTTY_GUI_HIDDEN_DESKTOP
 try {
     $env:NOCTTY_GUI_HIDDEN_DESKTOP = 'WinSta0\noctty-gh-' + ('0' * 32)
-    $env:NOCTTY_GUI_HIDDEN_EXE = Join-Path ([IO.Path]::GetTempPath()) 'noctty-hosted-route\noctty.exe'
+    $env:NOCTTY_GUI_HIDDEN_EXE = Join-Path ([IO.Path]::GetTempPath()) 'noctty-hosted-route\termarchy.exe'
     Assert-True (Test-InteractiveWin11SamePath (Get-InteractiveWin11ExePath -RepoRoot $repoRoot) $env:NOCTTY_GUI_HIDDEN_EXE) 'hosted measurement mode routes to the staged copy, not the raw prefix'
 } finally { $env:NOCTTY_GUI_HIDDEN_EXE = $savedHostedExe; $env:NOCTTY_GUI_HIDDEN_DESKTOP = $savedHostedDesktop }
 
@@ -400,7 +400,7 @@ function Assert-InteractiveWin11MeasureBuild {
 }
 $measureRoutingRepo = Join-Path $env:TEMP ('noctty-measure-route-' + [guid]::NewGuid().ToString('N'))
 $measureRoutingExe = Get-InteractiveWin11ExePath $measureRoutingRepo
-Assert-Equal (Join-Path (Split-Path -Parent $measureRoutingExe) 'noctty.com') (Get-InteractiveWin11MeasureLayout $measureRoutingRepo).Cli 'measurement routing must preserve the sibling CLI shim path'
+Assert-Equal (Join-Path (Split-Path -Parent $measureRoutingExe) 'termarchy.com') (Get-InteractiveWin11MeasureLayout $measureRoutingRepo).Cli 'measurement routing must preserve the sibling CLI shim path'
 Assert-Equal (Get-InteractiveWin11LaunchAction -ExePath $measureRoutingExe) 'build' 'missing measurement binary should request a build'
 New-Item -ItemType Directory -Force -Path (Split-Path -Parent $measureRoutingExe) | Out-Null
 Set-Content -LiteralPath $measureRoutingExe -Value 'synthetic executable'
@@ -437,7 +437,7 @@ try {
     $savedHostedRouting = @($env:NOCTTY_GUI_HIDDEN_DESKTOP, $env:NOCTTY_GUI_HIDDEN_EXE)
     try {
         $env:NOCTTY_GUI_HIDDEN_DESKTOP = 'WinSta0\noctty-gh-' + ('0' * 32)
-        $env:NOCTTY_GUI_HIDDEN_EXE = Join-Path ([IO.Path]::GetTempPath()) 'noctty-hosted-route\noctty.exe'
+        $env:NOCTTY_GUI_HIDDEN_EXE = Join-Path ([IO.Path]::GetTempPath()) 'noctty-hosted-route\termarchy.exe'
         [void] (Set-InteractiveWin11Environment -Layout $routingLayout -IncludeResourcesDir)
         Assert-Equal $env:GHOSTTY_RESOURCES_DIR (Join-Path (Split-Path -Parent $env:NOCTTY_GUI_HIDDEN_EXE) 'share\ghostty') 'hosted resources must come from the staged copy'
         Assert-True (Test-InteractiveWin11SamePath (Get-InteractiveWin11StateRoot -Layout $routingLayout) (Split-Path -Parent $env:NOCTTY_GUI_HIDDEN_EXE)) 'hosted config and state live at the copy''s root'

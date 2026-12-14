@@ -298,7 +298,7 @@ $harness = Initialize-InteractiveWin11Sandbox `
     -IncludeResourcesDir
 $layout = $harness.Layout
 $exe = Get-InteractiveWin11ExePath -RepoRoot $repoRoot
-$cli = Join-Path (Split-Path -Parent $exe) 'noctty.com'
+$cli = Join-Path (Split-Path -Parent $exe) 'termarchy.com'
 if ((Get-InteractiveWin11LaunchAction `
         -ExePath $exe `
         -Rebuild:$Rebuild `
@@ -306,7 +306,7 @@ if ((Get-InteractiveWin11LaunchAction `
     Invoke-InteractiveWin11Build -RepoRoot $repoRoot
 }
 Assert-InteractiveWin11ExeExists -ExePath $exe
-if (-not [IO.File]::Exists($cli)) { throw "Missing noctty.com at $cli" }
+if (-not [IO.File]::Exists($cli)) { throw "Missing termarchy.com at $cli" }
 
 $configDirectory = Join-Path $layout.LocalAppData 'noctty'
 $markerDirectory = Join-Path $layout.SandboxRoot 'issue149-markers'

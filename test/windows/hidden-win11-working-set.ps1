@@ -12,7 +12,7 @@ Run it as
 once per run, with -Run outside -MeasureRepo or in a directory git ignores there (a run inside the checkout is refused
 before anything is created). -MeasureRepo is a checkout whose measurement generation Invoke-InteractiveWin11MeasureBuild built
 (scripts/interactive-win11-measure-lib.ps1): the harness launches only that build, after
-Assert-InteractiveWin11MeasureBuild and after the copied noctty.exe and noctty.com match the receipt's hashes; any
+Assert-InteractiveWin11MeasureBuild and after the copied termarchy.exe and termarchy.com match the receipt's hashes; any
 other binary, a plain zig-out build included, is refused before anything starts. Each run is a fresh copy, a fresh
 private desktop and a fresh LOCALAPPDATA, one run at a time (a session-wide mutex refuses a second).
 
@@ -544,7 +544,7 @@ function Get-BytesSha256([byte[]] $Bytes) {
 }
 
 # The receipt-bound measurement build of -MeasureRepo, admitted the way Assert-InteractiveWin11MeasureBuild admits it
-# (its generation, receipt, source patch and executable), with the prefix's noctty.exe and noctty.com matching the
+# (its generation, receipt, source patch and executable), with the prefix's termarchy.exe and termarchy.com matching the
 # receipt's hashes. Throws for anything else: a repository with only a plain zig-out build has no generation, so it
 # is refused before anything starts.
 function Get-WorkingSetMeasureBuild([string] $Repo) {
@@ -570,16 +570,16 @@ function Get-WorkingSetMeasureBuild([string] $Repo) {
     } finally { $lock.Dispose() }
     if (-not [string]::Equals([Convert]::ToBase64String($receiptBytes), [Convert]::ToBase64String($receiptAfter), [StringComparison]::Ordinal)) { throw 'The measurement receipt changed during admission.' }
     $receipt = [Text.Encoding]::UTF8.GetString($receiptBytes).TrimStart([char]0xFEFF) | ConvertFrom-Json
-    $cli = Join-Path (Split-Path -Parent $exe) 'noctty.com'
+    $cli = Join-Path (Split-Path -Parent $exe) 'termarchy.com'
     if (-not [string]::Equals((Get-Sha256 $exe), [string]$receipt.ExeSHA256, [StringComparison]::Ordinal) -or -not [string]::Equals((Get-Sha256 $cli), [string]$receipt.CliSHA256, [StringComparison]::Ordinal)) {
         throw 'The measurement build does not match its receipt.'
     }
     return [pscustomobject]@{ Repo = $Repo; Bin = Split-Path -Parent $exe; Head = [string]$receipt.Head; ExeSha256 = [string]$receipt.ExeSHA256; CliSha256 = [string]$receipt.CliSHA256; Optimize = [string]$receipt.Optimize; ReceiptSha256 = Get-BytesSha256 $receiptBytes }
 }
 
-# Whether a copy's noctty.exe and noctty.com are the admitted build's bytes.
+# Whether a copy's termarchy.exe and termarchy.com are the admitted build's bytes.
 function Test-WorkingSetCopy([string] $Copy, $Build) {
-    foreach ($pair in @(@('noctty.exe', $Build.ExeSha256), @('noctty.com', $Build.CliSha256))) {
+    foreach ($pair in @(@('termarchy.exe', $Build.ExeSha256), @('termarchy.com', $Build.CliSha256))) {
         $path = Join-Path $Copy $pair[0]
         if (-not (Test-Path -LiteralPath $path -PathType Leaf) -or -not [string]::Equals((Get-Sha256 $path), [string]$pair[1], [StringComparison]::Ordinal)) { return $false }
     }
@@ -897,9 +897,9 @@ function Invoke-WorkingSetDriver {
         $record.ConfigSHA256 = Get-Sha256 (Join-Path $Bin 'config.ghostty')
         $stray = @(Get-WorkingSetStrayConfigs $Bin); if ($stray.Count -gt 0) { throw "The copy holds another config file ($($stray -join ', ')), which the app's default search would read." }
         $build = Get-WorkingSetMeasureBuild $MeasureRepo
-        if (-not (Test-WorkingSetCopy $Bin $build)) { throw "The copy's noctty.exe or noctty.com is not the measurement build's." }
+        if (-not (Test-WorkingSetCopy $Bin $build)) { throw "The copy's termarchy.exe or termarchy.com is not the measurement build's." }
         $record.MeasureHead = $build.Head
-        $record.CliSHA256 = Get-Sha256 (Join-Path $Bin 'noctty.com')
+        $record.CliSHA256 = Get-Sha256 (Join-Path $Bin 'termarchy.com')
         $record.ReceiptSHA256 = $build.ReceiptSha256
         # The ConPTY pair the copy loads is the measurement build's, byte for byte (Sol, round 2).
         foreach ($file in @(@('conpty.dll', 'ConptyDllSHA256'), @('OpenConsole.exe', 'OpenConsoleSHA256'))) {
@@ -910,7 +910,7 @@ function Invoke-WorkingSetDriver {
             if (-not [string]::Equals([string]$record[$file[1]], [string]$record['Prefix' + $file[1]], [StringComparison]::Ordinal)) { throw "The copy's $($file[0]) is not the measurement build's." }
         }
         $desktopPath = "WinSta0\$DesktopName"
-        $exe = Join-Path $Bin 'noctty.exe'
+        $exe = Join-Path $Bin 'termarchy.exe'
         $work = Join-Path $Run 'work'
         $record.ExeSHA256 = Get-Sha256 $exe
         $record.BlockSha256 = Get-Sha256 (Join-Path $work 'block.txt')
@@ -1251,7 +1251,7 @@ function Invoke-WorkingSetOuterRun($build, [string] $source, [string] $Run) {
         Copy-Item -LiteralPath (Join-Path (Split-Path -Parent $source) 'share') -Destination (Join-Path $copy 'share') -Recurse
     }
     if (Test-Path -LiteralPath (Join-Path $copy 'noctty.ico')) { throw 'The copy must not carry noctty.ico beside its exe.' }
-    if (-not (Test-WorkingSetCopy $copy $build)) { throw "The copied noctty.exe or noctty.com does not match the receipt." }
+    if (-not (Test-WorkingSetCopy $copy $build)) { throw "The copied termarchy.exe or termarchy.com does not match the receipt." }
     [IO.File]::WriteAllText((Join-Path $copy 'noctty.portable'), '')
     [IO.File]::WriteAllText((Join-Path $work 'block.txt'), (New-BlockText), $script:Utf8)
     $floodCmd = Join-Path $work 'flood.cmd'

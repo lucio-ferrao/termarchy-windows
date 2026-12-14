@@ -34,7 +34,7 @@ function Get-ConptySyncFunctionText {
 # ParentProcessId alone spins forever; this is what hung 5 of 54 hosted runs.
 $conptySyncStarted = [datetime]'2026-10-25T02:00:00Z'
 $conptySyncProcessTable = @(
-    [pscustomobject]@{ ProcessId = 100; ParentProcessId = 600; Name = 'noctty.exe'; CreationDate = $conptySyncStarted },
+    [pscustomobject]@{ ProcessId = 100; ParentProcessId = 600; Name = 'termarchy.exe'; CreationDate = $conptySyncStarted },
     [pscustomobject]@{ ProcessId = 101; ParentProcessId = 100; Name = 'cmd.exe'; CreationDate = $conptySyncStarted.AddSeconds(1) },
     [pscustomobject]@{ ProcessId = 102; ParentProcessId = 101; Name = 'conhost.exe'; CreationDate = $conptySyncStarted.AddSeconds(2) },
     [pscustomobject]@{ ProcessId = 500; ParentProcessId = 100; Name = 'stale-a.exe'; CreationDate = $conptySyncStarted.AddHours(-1) },
@@ -75,7 +75,7 @@ if (($conptySyncTiedIds -join ',') -ne '500,600') {
 
 # A start time CIM could not read proves nothing about a child, so it is kept.
 $conptySyncUnknownTable = @(
-    [pscustomobject]@{ ProcessId = 100; ParentProcessId = 4; Name = 'noctty.exe'; CreationDate = $conptySyncStarted },
+    [pscustomobject]@{ ProcessId = 100; ParentProcessId = 4; Name = 'termarchy.exe'; CreationDate = $conptySyncStarted },
     [pscustomobject]@{ ProcessId = 110; ParentProcessId = 100; Name = 'cmd.exe'; CreationDate = $null }
 )
 $conptySyncUnknownIds = @(Invoke-ContractScriptWithDeadline `

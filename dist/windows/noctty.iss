@@ -53,13 +53,13 @@ ChangesAssociations=yes
 ; under 100 ms before noctty saw any message, and Setup aborted (exit 5 under
 ; /SUPPRESSMSGBOXES). It exits with noctty (measured: no OpenConsole child
 ; survived once Restart Manager had closed noctty), so leaving it out still
-; frees the file. noctty.exe, conpty.dll and the handoff proxy stay registered.
+; frees the file. termarchy.exe, conpty.dll and the handoff proxy stay registered.
 ; Needs Inno Setup 6.4.2 or later. Keep CloseApplications off "force": a
 ; forced close kills the programs running in noctty's terminals.
 CloseApplications=yes
 CloseApplicationsFilterExcludes=OpenConsole.exe
 RestartApplications=yes
-UninstallDisplayIcon={app}\noctty.exe
+UninstallDisplayIcon={app}\termarchy.exe
 SetupIconFile={#SourceDir}\dist\windows\noctty.ico
 VersionInfoVersion={#MyAppVersion}
 VersionInfoTextVersion={#MyAppVersion}
@@ -110,13 +110,13 @@ Type: files; Name: "{autodesktop}\winghostty.lnk"
 ; AppUserModelToastActivatorCLSID is the toast activator registered under
 ; [Registry] below (src/apprt/win32_toast_activator.zig, clsid_text): Action
 ; Center hands a click on a noctty toast to that class.
-Name: "{group}\noctty"; Filename: "{app}\noctty.exe"; AppUserModelID: "{#AppUserModelId}"; AppUserModelToastActivatorCLSID: "3E21F05E-C82D-4E45-AA7D-2EC361AD6C3E"
+Name: "{group}\noctty"; Filename: "{app}\termarchy.exe"; AppUserModelID: "{#AppUserModelId}"; AppUserModelToastActivatorCLSID: "3E21F05E-C82D-4E45-AA7D-2EC361AD6C3E"
 Name: "{group}\Uninstall noctty"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\noctty"; Filename: "{app}\noctty.exe"; Tasks: desktopicon; AppUserModelID: "{#AppUserModelId}"; AppUserModelToastActivatorCLSID: "3E21F05E-C82D-4E45-AA7D-2EC361AD6C3E"
+Name: "{autodesktop}\noctty"; Filename: "{app}\termarchy.exe"; Tasks: desktopicon; AppUserModelID: "{#AppUserModelId}"; AppUserModelToastActivatorCLSID: "3E21F05E-C82D-4E45-AA7D-2EC361AD6C3E"
 
 [Registry]
 Root: HKLM; Subkey: "Software\Classes\CLSID\{{33368C6F-D328-410C-B225-26DC9F12C728}"; ValueType: string; ValueName: ""; ValueData: "noctty Terminal Handoff"; Flags: uninsdeletekey
-Root: HKLM; Subkey: "Software\Classes\CLSID\{{33368C6F-D328-410C-B225-26DC9F12C728}\LocalServer32"; ValueType: string; ValueName: ""; ValueData: """{app}\noctty.exe"""
+Root: HKLM; Subkey: "Software\Classes\CLSID\{{33368C6F-D328-410C-B225-26DC9F12C728}\LocalServer32"; ValueType: string; ValueName: ""; ValueData: """{app}\termarchy.exe"""
 Root: HKLM; Subkey: "Software\Classes\CLSID\{{1D349824-21FB-46C7-ACF3-746EDC991D52}"; ValueType: string; ValueName: ""; ValueData: "noctty Terminal Handoff Proxy/Stub"; Flags: uninsdeletekey
 Root: HKLM; Subkey: "Software\Classes\CLSID\{{1D349824-21FB-46C7-ACF3-746EDC991D52}\InprocServer32"; ValueType: string; ValueName: ""; ValueData: "{app}\noctty-terminal-handoff-proxy.dll"
 Root: HKLM; Subkey: "Software\Classes\CLSID\{{1D349824-21FB-46C7-ACF3-746EDC991D52}\InprocServer32"; ValueType: string; ValueName: "ThreadingModel"; ValueData: "Both"
@@ -129,18 +129,18 @@ Root: HKLM; Subkey: "Software\Classes\CLSID\{{1D349824-21FB-46C7-ACF3-746EDC991D
 ; CustomActivator value that points the AUMID here is written by the app
 ; (win32_aumid.zig) and removed at uninstall (CurUninstallStepChanged).
 Root: HKA; Subkey: "Software\Classes\CLSID\{{3E21F05E-C82D-4E45-AA7D-2EC361AD6C3E}"; ValueType: string; ValueName: ""; ValueData: "noctty Toast Activator"; Flags: uninsdeletekey
-Root: HKA; Subkey: "Software\Classes\CLSID\{{3E21F05E-C82D-4E45-AA7D-2EC361AD6C3E}\LocalServer32"; ValueType: string; ValueName: ""; ValueData: """{app}\noctty.exe"" -ToastActivated"
+Root: HKA; Subkey: "Software\Classes\CLSID\{{3E21F05E-C82D-4E45-AA7D-2EC361AD6C3E}\LocalServer32"; ValueType: string; ValueName: ""; ValueData: """{app}\termarchy.exe"" -ToastActivated"
 
 Root: HKA; Subkey: "Software\Classes\Directory\shell\noctty"; ValueType: string; ValueName: ""; ValueData: "Open noctty here"; Flags: uninsdeletevalue uninsdeletekeyifempty
-Root: HKA; Subkey: "Software\Classes\Directory\shell\noctty"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\noctty.exe"; Flags: uninsdeletevalue uninsdeletekeyifempty
+Root: HKA; Subkey: "Software\Classes\Directory\shell\noctty"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\termarchy.exe"; Flags: uninsdeletevalue uninsdeletekeyifempty
 Root: HKA; Subkey: "Software\Classes\Directory\shell\noctty\command"; ValueType: string; ValueName: ""; ValueData: "{code:ShellMenuCommand}"; Flags: uninsdeletevalue uninsdeletekeyifempty
 
 Root: HKA; Subkey: "Software\Classes\Directory\Background\shell\noctty"; ValueType: string; ValueName: ""; ValueData: "Open noctty here"; Flags: uninsdeletevalue uninsdeletekeyifempty
-Root: HKA; Subkey: "Software\Classes\Directory\Background\shell\noctty"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\noctty.exe"; Flags: uninsdeletevalue uninsdeletekeyifempty
+Root: HKA; Subkey: "Software\Classes\Directory\Background\shell\noctty"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\termarchy.exe"; Flags: uninsdeletevalue uninsdeletekeyifempty
 Root: HKA; Subkey: "Software\Classes\Directory\Background\shell\noctty\command"; ValueType: string; ValueName: ""; ValueData: "{code:ShellMenuCommand}"; Flags: uninsdeletevalue uninsdeletekeyifempty
 
 Root: HKA; Subkey: "Software\Classes\Drive\shell\noctty"; ValueType: string; ValueName: ""; ValueData: "Open noctty here"; Flags: uninsdeletevalue uninsdeletekeyifempty
-Root: HKA; Subkey: "Software\Classes\Drive\shell\noctty"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\noctty.exe"; Flags: uninsdeletevalue uninsdeletekeyifempty
+Root: HKA; Subkey: "Software\Classes\Drive\shell\noctty"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\termarchy.exe"; Flags: uninsdeletevalue uninsdeletekeyifempty
 Root: HKA; Subkey: "Software\Classes\Drive\shell\noctty\command"; ValueType: string; ValueName: ""; ValueData: "{code:ShellMenuCommand}"; Flags: uninsdeletevalue uninsdeletekeyifempty
 
 [Run]
@@ -151,7 +151,7 @@ Root: HKA; Subkey: "Software\Classes\Drive\shell\noctty\command"; ValueType: str
 ; started with "Run as administrator" or from an already-elevated process, and
 ; then "Launch noctty" would open an Administrator terminal. It is kept anyway
 ; for a Setup that was started the ordinary way.
-Filename: "{win}\explorer.exe"; Parameters: """{app}\noctty.exe"""; Description: "Launch noctty"; Flags: nowait postinstall skipifsilent runasoriginaluser
+Filename: "{win}\explorer.exe"; Parameters: """{app}\termarchy.exe"""; Description: "Launch noctty"; Flags: nowait postinstall skipifsilent runasoriginaluser
 ; The in-app Install quits noctty and runs this Setup silently with
 ; /RELAUNCH=1, so nothing else starts noctty again: /RESTARTAPPLICATIONS only
 ; restarts what Restart Manager closed and registered for a restart, noctty has
@@ -159,7 +159,7 @@ Filename: "{win}\explorer.exe"; Parameters: """{app}\noctty.exe"""; Description:
 ; this Setup runs.
 ; Install starts Setup with ShellExecute "runas", the case where
 ; runasoriginaluser does nothing, hence Explorer here too.
-Filename: "{win}\explorer.exe"; Parameters: """{app}\noctty.exe"""; Flags: nowait runasoriginaluser; Check: RelaunchAfterSilentSetup
+Filename: "{win}\explorer.exe"; Parameters: """{app}\termarchy.exe"""; Flags: nowait runasoriginaluser; Check: RelaunchAfterSilentSetup
 
 [Code]
 { True for the silent apply that noctty starts from its update notice, which
@@ -182,7 +182,7 @@ var
   ExpectedCommand: String;
   ExpectedProxy: String;
 begin
-  ExpectedCommand := '"' + ExpandConstant('{app}\noctty.exe') + '"';
+  ExpectedCommand := '"' + ExpandConstant('{app}\termarchy.exe') + '"';
   ExpectedProxy := ExpandConstant('{app}\noctty-terminal-handoff-proxy.dll');
   Result :=
     RegQueryStringValue(
@@ -203,7 +203,7 @@ function ShellMenuCommand(Param: String): String;
 var
   ExePath: String;
 begin
-  ExePath := ExpandConstant('{app}\noctty.exe');
+  ExePath := ExpandConstant('{app}\termarchy.exe');
   StringChangeEx(ExePath, '%', '%%', True);
   Result := AddQuotes(ExePath) + ' --single-instance=false --working-directory="%V\."';
 end;
@@ -244,7 +244,7 @@ begin
   if CurUninstallStep <> usUninstall then
     Exit;
   RemoveToastActivatorValue();
-  ExePath := ExpandConstant('{app}\noctty.exe');
+  ExePath := ExpandConstant('{app}\termarchy.exe');
   if not (FileExists(ExePath) and OwnsDefaultTerminalRegistration()) then
     Exit;
   { The uninstall goes on either way, but a registration left pointing at the

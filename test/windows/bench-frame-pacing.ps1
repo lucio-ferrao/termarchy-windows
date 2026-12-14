@@ -1203,7 +1203,7 @@ function Get-BytesSha256([byte[]] $Bytes) {
 }
 
 # The receipt-bound measurement build of -MeasureRepo, admitted the way Assert-InteractiveWin11MeasureBuild admits it
-# (its generation, receipt, source patch and executable), with the prefix's noctty.exe and noctty.com matching the
+# (its generation, receipt, source patch and executable), with the prefix's termarchy.exe and termarchy.com matching the
 # receipt's hashes. Throws for anything else: a repository with only a plain zig-out build has no generation, so it
 # is refused before anything starts.
 function Get-WorkingSetMeasureBuild([string] $Repo) {
@@ -1229,16 +1229,16 @@ function Get-WorkingSetMeasureBuild([string] $Repo) {
     } finally { $lock.Dispose() }
     if (-not [string]::Equals([Convert]::ToBase64String($receiptBytes), [Convert]::ToBase64String($receiptAfter), [StringComparison]::Ordinal)) { throw 'The measurement receipt changed during admission.' }
     $receipt = [Text.Encoding]::UTF8.GetString($receiptBytes).TrimStart([char]0xFEFF) | ConvertFrom-Json
-    $cli = Join-Path (Split-Path -Parent $exe) 'noctty.com'
+    $cli = Join-Path (Split-Path -Parent $exe) 'termarchy.com'
     if (-not [string]::Equals((Get-Sha256 $exe), [string]$receipt.ExeSHA256, [StringComparison]::Ordinal) -or -not [string]::Equals((Get-Sha256 $cli), [string]$receipt.CliSHA256, [StringComparison]::Ordinal)) {
         throw 'The measurement build does not match its receipt.'
     }
     return [pscustomobject]@{ Repo = $Repo; Bin = Split-Path -Parent $exe; Head = [string]$receipt.Head; ExeSha256 = [string]$receipt.ExeSHA256; CliSha256 = [string]$receipt.CliSHA256; Optimize = [string]$receipt.Optimize; ReceiptSha256 = Get-BytesSha256 $receiptBytes }
 }
 
-# Whether a copy's noctty.exe and noctty.com are the admitted build's bytes.
+# Whether a copy's termarchy.exe and termarchy.com are the admitted build's bytes.
 function Test-WorkingSetCopy([string] $Copy, $Build) {
-    foreach ($pair in @(@('noctty.exe', $Build.ExeSha256), @('noctty.com', $Build.CliSha256))) {
+    foreach ($pair in @(@('termarchy.exe', $Build.ExeSha256), @('termarchy.com', $Build.CliSha256))) {
         $path = Join-Path $Copy $pair[0]
         if (-not (Test-Path -LiteralPath $path -PathType Leaf) -or -not [string]::Equals((Get-Sha256 $path), [string]$pair[1], [StringComparison]::Ordinal)) { return $false }
     }
@@ -1717,9 +1717,9 @@ function Invoke-FramePacingDriver {
         $record.ConfigSHA256 = Get-Sha256 $configPath
         $stray = @(Get-WorkingSetStrayConfigs $Bin); if ($stray.Count -gt 0) { throw "The copy holds another config file ($($stray -join ', ')), which the app's default search would read." }
         $build = Get-WorkingSetMeasureBuild $MeasureRepo
-        if (-not (Test-WorkingSetCopy $Bin $build)) { throw "The copy's noctty.exe or noctty.com is not the measurement build's." }
+        if (-not (Test-WorkingSetCopy $Bin $build)) { throw "The copy's termarchy.exe or termarchy.com is not the measurement build's." }
         $record.MeasureHead = $build.Head
-        $record.CliSHA256 = Get-Sha256 (Join-Path $Bin 'noctty.com')
+        $record.CliSHA256 = Get-Sha256 (Join-Path $Bin 'termarchy.com')
         $record.ReceiptSHA256 = $build.ReceiptSha256
         foreach ($file in @(@('conpty.dll', 'ConptyDllSHA256'), @('OpenConsole.exe', 'OpenConsoleSHA256'))) {
             $staged = Join-Path $Bin $file[0]; $built = Join-Path $build.Bin $file[0]
@@ -1807,8 +1807,8 @@ function Invoke-FramePacingDriver {
 
         # What runs is the run's own copy (Sol on #741): its path, derived from the run independently of $Bin, here; the
         # launched image read back by PID after the launch.
-        $copyExe = Join-Path ($runPrefix + 'copy') 'noctty.exe'
-        $exe = Join-Path $Bin 'noctty.exe'
+        $copyExe = Join-Path ($runPrefix + 'copy') 'termarchy.exe'
+        $exe = Join-Path $Bin 'termarchy.exe'
         if (-not [string]::Equals([IO.Path]::GetFullPath($exe), $copyExe, [StringComparison]::OrdinalIgnoreCase)) { throw 'The executable to launch is not the run''s own copy.' }
         $record.ExeSHA256 = Get-Sha256 $exe
         $versionPath = Join-Path $Run 'version.txt'
@@ -2286,7 +2286,7 @@ function Invoke-FramePacingOuterRun($build, [string] $Run, [long] $QuietSince, [
             Copy-Item -LiteralPath (Join-Path (Split-Path -Parent $source) 'share') -Destination (Join-Path $copy 'share') -Recurse
         }
         if (Test-Path -LiteralPath (Join-Path $copy 'noctty.ico')) { throw 'The copy must not carry noctty.ico beside its exe.' }
-        if (-not (Test-WorkingSetCopy $copy $build)) { throw 'The copied noctty.exe or noctty.com does not match the receipt.' }
+        if (-not (Test-WorkingSetCopy $copy $build)) { throw 'The copied termarchy.exe or termarchy.com does not match the receipt.' }
         [IO.File]::WriteAllText((Join-Path $copy 'noctty.portable'), '')
         $marker = 'NB' + [guid]::NewGuid().ToString('N').Substring(0, 16)
         [IO.File]::WriteAllText((Join-Path $work 'marker.txt'), $marker)

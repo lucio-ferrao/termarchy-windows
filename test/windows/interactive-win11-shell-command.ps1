@@ -132,7 +132,7 @@ Assert-InteractiveWin11ExeExists -ExePath $exePath
 
 $exeDir = Split-Path -Parent $exePath
 # Canonical (Test-InteractiveWin11SamePath): an 8.3 spelling of the copy's directory must not change the verdict.
-$expectedCommandPath = Get-InteractiveWin11CanonicalPath (Join-Path $exeDir 'noctty.com')
+$expectedCommandPath = Get-InteractiveWin11CanonicalPath (Join-Path $exeDir 'termarchy.com')
 
 $cmdResolvedPath = Join-Path $layout.Temp 'cmd-resolved.txt'
 $cmdHelpPath = Join-Path $layout.Temp 'cmd-help.txt'

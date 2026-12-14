@@ -46,7 +46,7 @@ $script:checks = [Collections.Generic.List[object]]::new()
 function Invoke-FixtureCli([string] $Name, [string] $Arguments) {
     $stdout = Join-Path $Run "$Name.stdout.txt"
     $stderr = Join-Path $Run "$Name.stderr.txt"
-    $cli = Join-Path $Bin 'noctty.com'
+    $cli = Join-Path $Bin 'termarchy.com'
     $line = '"{0}" /d /s /c ""{1}" {2} >"{3}" 2>"{4}""' -f $cmd, $cli, $Arguments, $stdout, $stderr
     $pi = [HiddenLocal]::Spawn($cmd, $line, $Bin, $desktop)
     try {
@@ -87,7 +87,7 @@ function Start-FixtureInstance([string] $Label, [string] $Class) {
         'auto-update = off', 'desktop-notifications = false', 'quick-terminal-autohide = false',
         'quick-terminal-animation-duration = 0'
     ) | Set-Content -LiteralPath (Join-Path $copy 'config.ghostty')
-    $exe = Join-Path $copy 'noctty.exe'
+    $exe = Join-Path $copy 'termarchy.exe'
     # SW_SHOWNOACTIVATE gives the normal host a visible baseline on its own,
     # never-switched desktop. The generic driver's SW_HIDE has no such oracle.
     return [HiddenLocal]::Spawn($exe, ('"{0}" --single-instance=true --class={1} --window-save-state=never' -f $exe, $Class), $copy, $desktop, 4)

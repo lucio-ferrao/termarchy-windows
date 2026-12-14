@@ -936,7 +936,7 @@ test "a directory must be drive-absolute, with no stream" {
 test "an exe's stem drops .exe in any case and nothing else" {
     try testing.expectEqualSlices(u16, L("ghostty-test"), exeStem(L("ghostty-test.exe")));
     try testing.expectEqualSlices(u16, L("noctty"), exeStem(L("noctty.EXE")));
-    try testing.expectEqualSlices(u16, L("noctty.com"), exeStem(L("noctty.com")));
+    try testing.expectEqualSlices(u16, L("termarchy.com"), exeStem(L("termarchy.com")));
     try testing.expectEqualSlices(u16, L(".exe"), exeStem(L(".exe")));
     try testing.expectEqualSlices(u16, L("a.exe"), baseName(u16, L("C:\\x\\a.exe")));
     try testing.expectEqualSlices(u8, "b.pdb", baseName(u8, "C:/x\\y/b.pdb"));

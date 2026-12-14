@@ -363,9 +363,9 @@ function Get-ReleaseCopy([string] $Version) {
     Save-Receipt "$Version-download.json" @{ Tag=$metadata.tag_name; Architecture=$Architecture; Asset=$zipName; Sha256=$published; Bytes=(Get-Item -LiteralPath $zip).Length; VerifiedBeforeExtraction=$true }
     $expanded = Join-Path $destination 'expanded'
     [IO.Compression.ZipFile]::ExtractToDirectory($zip,$expanded)
-    $executables = @(Get-ChildItem -LiteralPath $expanded -Filter 'noctty.exe' -File -Recurse)
+    $executables = @(Get-ChildItem -LiteralPath $expanded -Filter 'termarchy.exe' -File -Recurse)
     if ($executables.Count -ne 1) { throw 'Portable ZIP has ambiguous executable layout' }
-    $publishers=@(foreach($name in @('noctty.exe','noctty.com')){
+    $publishers=@(foreach($name in @('termarchy.exe','termarchy.com')){
         $binary=Join-Path $executables[0].DirectoryName $name
         $signature=Assert-ReleaseSignature -Path $binary -Label 'Published portable executable' -AllowedPins @(Get-StubPublisherPins) -TrustSelfSigned $true
         @{File=$name;Sha256=Get-Sha $binary;SignerSpkiSha256=$signature.SpkiSha256;CryptographicallyVerified=$true}
@@ -661,7 +661,7 @@ try {
     $inputs=Get-Content -LiteralPath (Join-Path $Run 'inputs.json') -Raw | ConvertFrom-Json
     $script:install=Join-Path $Run $inputs.SourceRelative
     $target=Join-Path $Run $inputs.TargetRelative
-    $exe=Join-Path $script:install 'noctty.exe'
+    $exe=Join-Path $script:install 'termarchy.exe'
     if($HostedMesa){$env:GALLIUM_DRIVER='llvmpipe'; $result.Mesa=Get-Content -LiteralPath (Join-Path $Run 'mesa-input.json') -Raw | ConvertFrom-Json}
     Set-Content -LiteralPath (Join-Path $script:install 'noctty.portable') -Value '' -NoNewline
     $sourceSnapshot=@(Get-SourceSnapshot $script:install)
@@ -737,7 +737,7 @@ try {
         if(-not $s -or $s.Phase -cne 'pending'){throw 'Install did not record a pending portable apply'}
         $result.Pending=$s
         $relaunch=[HiddenWin]::Launch($exe,$line,$script:install,"WinSta0\$DesktopName",$script:caseJob,(Join-Path $Run 'relaunch-raw.log'))
-        Wait-Check 'target confirmed and helper finalized' { Test-FinalizedUpdate (Get-UpdateState $script:install) $script:states $exe (Join-Path $target 'noctty.exe') }
+        Wait-Check 'target confirmed and helper finalized' { Test-FinalizedUpdate (Get-UpdateState $script:install) $script:states $exe (Join-Path $target 'termarchy.exe') }
         if($Expected -ceq 'Stub') {
             Assert-InstalledStub $result (Join-Path $script:install 'ghostty-vt.dll')
         } elseif(Test-Path -LiteralPath (Join-Path $script:install 'ghostty-vt.dll')){throw 'Update did not remove the stub'}

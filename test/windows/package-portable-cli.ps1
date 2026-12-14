@@ -16,8 +16,8 @@ $detachedHarness = Join-Path $repoRoot 'test\windows\cli-detached-action.ps1'
 
 $stageBase = Join-Path $repoRoot ("dist\artifacts\noctty-{0}-windows-{1}" -f $Version, $Architecture)
 $portableRoot = Join-Path $stageBase 'noctty'
-$portableExe = Join-Path $portableRoot 'noctty.exe'
-$portableCommand = Join-Path $portableRoot 'noctty.com'
+$portableExe = Join-Path $portableRoot 'termarchy.exe'
+$portableCommand = Join-Path $portableRoot 'termarchy.com'
 $portableResources = Join-Path $portableRoot 'share\ghostty'
 
 if (-not $SkipPackage) {

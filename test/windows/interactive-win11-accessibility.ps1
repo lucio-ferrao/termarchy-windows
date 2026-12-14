@@ -2513,12 +2513,12 @@ function Test-AccessibilityAllSettingsList {
     }
 }
 
-# Every binding the build's defaults have, as `noctty.com +list-keybinds --default --plain` prints
+# Every binding the build's defaults have, as `termarchy.com +list-keybinds --default --plain` prints
 # them: one `keybind = keys=action` line each, a chain's later actions on `chain=` lines of their
 # own. The harness's launch adds no binding, so these are the bindings in effect.
 function Get-AccessibilityDefaultKeybinds {
     param([Parameter(Mandatory)] [string] $ExePath)
-    $cli = Join-Path (Split-Path -Parent $ExePath) 'noctty.com'
+    $cli = Join-Path (Split-Path -Parent $ExePath) 'termarchy.com'
     if (-not (Test-Path -LiteralPath $cli)) { throw "The build has no CLI at '$cli'." }
     $lines = @(& $cli +list-keybinds --default --plain)
     if ($LASTEXITCODE -ne 0) { throw "'$cli +list-keybinds --default --plain' exited with $LASTEXITCODE." }

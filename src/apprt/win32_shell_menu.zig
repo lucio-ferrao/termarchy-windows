@@ -161,10 +161,10 @@ const SnapshotResult = union(enum) {
 };
 
 /// Resolve the GUI executable next to the current launcher. This intentionally
-/// avoids registering `noctty.com` when the action was reached through PATH.
+/// avoids registering `termarchy.com` when the action was reached through PATH.
 pub fn executablePathAlloc(alloc: Allocator, self_path: []const u8) ![]u8 {
     const dir = std.fs.path.dirname(self_path) orelse return error.FileNotFound;
-    return try std.fs.path.join(alloc, &.{ dir, "noctty.exe" });
+    return try std.fs.path.join(alloc, &.{ dir, "termarchy.exe" });
 }
 
 /// Build the `command` default value.
@@ -596,12 +596,12 @@ test "shell-menu command quotes an executable path containing spaces" {
     const testing = std.testing;
     const value = try commandValueAlloc(
         testing.allocator,
-        "C:\\Program Files\\noctty\\noctty.exe",
+        "C:\\Program Files\\noctty\\termarchy.exe",
     );
     defer testing.allocator.free(value);
 
     try testing.expectEqualStrings(
-        "\"C:\\Program Files\\noctty\\noctty.exe\" --single-instance=false --working-directory=\"%V\\.\"",
+        "\"C:\\Program Files\\noctty\\termarchy.exe\" --single-instance=false --working-directory=\"%V\\.\"",
         value,
     );
 }
@@ -658,7 +658,7 @@ fn freeParsedForTest(alloc: Allocator, argv: []const []const u8) void {
 
 test "shell-menu command survives Windows argv parsing for local and UNC folders" {
     const testing = std.testing;
-    const exe = "C:\\Program Files\\noctty\\noctty.exe";
+    const exe = "C:\\Program Files\\noctty\\termarchy.exe";
     const value = try commandValueAlloc(testing.allocator, exe);
     defer testing.allocator.free(value);
 
@@ -727,11 +727,11 @@ test "shell-menu command survives Windows argv parsing for local and UNC folders
 
 test "shell-menu command preserves percent placeholders in the executable path" {
     const testing = std.testing;
-    const exe = "C:\\Apps\\100%Valid\\noctty.exe";
+    const exe = "C:\\Apps\\100%Valid\\termarchy.exe";
     const value = try commandValueAlloc(testing.allocator, exe);
     defer testing.allocator.free(value);
     try testing.expectEqualStrings(
-        "\"C:\\Apps\\100%%Valid\\noctty.exe\" --single-instance=false --working-directory=\"%V\\.\"",
+        "\"C:\\Apps\\100%%Valid\\termarchy.exe\" --single-instance=false --working-directory=\"%V\\.\"",
         value,
     );
 
@@ -799,8 +799,8 @@ test "shell-menu executable path targets the GUI binary" {
     const testing = std.testing;
     const path = try executablePathAlloc(
         testing.allocator,
-        "C:\\Tools\\noctty\\noctty.com",
+        "C:\\Tools\\noctty\\termarchy.com",
     );
     defer testing.allocator.free(path);
-    try testing.expectEqualStrings("C:\\Tools\\noctty\\noctty.exe", path);
+    try testing.expectEqualStrings("C:\\Tools\\noctty\\termarchy.exe", path);
 }

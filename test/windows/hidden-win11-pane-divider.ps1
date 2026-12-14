@@ -317,7 +317,7 @@ try {
       'shell-integration = none', 'confirm-close-surface = false',
       'window-width = 140', 'window-height = 40',
       'keybind = f13=new_split:right', 'keybind = f14=new_split:down', 'keybind = f15=toggle_split_zoom') | Set-Content -LiteralPath $config
-    $exe = Join-Path $dir 'noctty.exe'
+    $exe = Join-Path $dir 'termarchy.exe'
     $pi = [HiddenLocal]::Spawn($exe, ('"{0}" --config-file="{1}" --single-instance=false --window-save-state=never --class={2}' -f $exe, $config, $runClass), $dir, $desktopPath)
     $script:processes.Add(@{ Pid = $pi.pid })
     if (-not (Wait-Until { @([HiddenLocal]::Hosts($pi.pid)).Count -gt 0 -and @([HiddenLocal]::Surfaces(@([HiddenLocal]::Hosts($pi.pid))[0])).Count -gt 0 } 25)) { throw 'Window startup failed.' }
