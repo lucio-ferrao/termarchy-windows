@@ -189,6 +189,7 @@ const std = @import("std");
 const surfaceLayoutRuntimeSync = win32.surfaceLayoutRuntimeSync;
 const surface_presentation = @import("surface_presentation.zig");
 const sys = @import("sys.zig");
+const skiff = @import("skiff.zig");
 const tabBarVisibleForConfig = win32.tabBarVisibleForConfig;
 const tabButtonProc = win32.tabButtonProc;
 const tabCloseAction = win32.tabCloseAction;
@@ -10236,7 +10237,8 @@ pub const Host = struct {
     pub fn contentRectFromClient(self: *Host, rect: RECT) RECT {
         const bands = self.chromeBands();
         return .{
-            .left = 0,
+            // Termarchy: the skiff sessions' column takes the left edge (`skiff.place`).
+            .left = skiff.columnWidth(self.hwnd),
             .top = bands.content_top,
             .right = rect.right,
             .bottom = @max(bands.content_top + 1, rect.bottom),
@@ -12406,6 +12408,7 @@ pub const Host = struct {
         if (chrome_layout_changed or self.tab_buttons_dirty) _ = chromeSyncOrLog("layout tab label sync failed", self.syncTabButtonsWithLayout(false));
 
         const content_rect = self.contentRectFromClient(rect);
+        if (self.hwnd) |hwnd| skiff.place(hwnd, .{ .left = 0, .top = content_rect.top, .right = content_rect.left, .bottom = content_rect.bottom });
         const layout_content_rect: win32_layout.Rect = .{
             .left = content_rect.left,
             .top = content_rect.top,

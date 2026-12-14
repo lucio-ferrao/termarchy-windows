@@ -105,6 +105,7 @@ const child_window = @import("win32/child_window.zig");
 const chrome_layout = @import("win32/chrome_layout.zig");
 const gdi = @import("win32/gdi.zig");
 const c = @import("win32/consts.zig");
+const skiff = @import("win32/skiff.zig");
 const sys = @import("win32/sys.zig");
 const app_delivery = @import("win32/app_delivery.zig");
 const save_target = @import("win32/save_target.zig");
@@ -12823,6 +12824,10 @@ pub fn hostWindowProc(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM) cal
         },
         c.WM_WINHOSTTY_HOST_NEW_TAB => {
             if (host) |v| v.dispatchDeferredNewTab(if (wParam == 0) null else @as(u64, @intCast(wParam)));
+            return 0;
+        },
+        c.WM_TERMARCHY_SKIFF_OPEN => {
+            if (host) |v| skiff.openPending(v);
             return 0;
         },
         c.WM_WINHOSTTY_RENDERER_SWITCHED => {
