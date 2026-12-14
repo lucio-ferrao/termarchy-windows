@@ -1023,7 +1023,7 @@ test "elevation IPC image comparison is case-insensitive and length-exact" {
 
     try std.testing.expect(imagePathsEqual(
         L("C:\\Program Files\\noctty\\termarchy.exe"),
-        L("c:\\program files\\noctty\\NOCTTY.EXE"),
+        L("c:\\program files\\noctty\\TERMARCHY.EXE"),
     ));
     try std.testing.expect(!imagePathsEqual(
         L("C:\\Program Files\\noctty\\termarchy.exe"),

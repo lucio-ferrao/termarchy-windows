@@ -3875,7 +3875,7 @@ Exhibit B - "Incompatible With Secondary Licenses" Notice
 22. Zig 0.17.1 standard library and compiler-rt
 ===============================================================================
 
-In:      termarchy.exe and noctty.com (noctty is written in Zig, and some of
+In:      termarchy.exe and termarchy.com (noctty is written in Zig, and some of
          noctty's own files adapt code from the Zig standard library,
          including the compatibility code identified in src/lib/compat/README.md)
 License: MIT. Parts of the standard library and compiler-rt are ported from
