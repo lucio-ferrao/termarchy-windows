@@ -330,7 +330,7 @@ fn watch(server: []const u8, generation: u32) !WatchResult {
     const ssh = try sshExecutable(alloc);
     defer alloc.free(ssh);
     var child = try windows_ext.spawnChildHoldingInheritLock(io, .{
-        .argv = &.{ ssh, "-T", "-o", "BatchMode=yes", "-o", "ClearAllForwardings=yes", "-o", "ServerAliveInterval=30", server, "skiff", "watch" },
+        .argv = &.{ ssh, "-T", "-o", "BatchMode=yes", "-o", "ClearAllForwardings=yes", "-o", "ServerAliveInterval=30", server, loginShell("skiff watch") },
         .stdin = .ignore,
         .stdout = .pipe,
         .stderr = .ignore,
@@ -373,6 +373,23 @@ fn watch(server: []const u8, generation: u32) !WatchResult {
         else => {},
     }
     return result;
+}
+
+/// `command` for the server, run by the user's login shell: a command over SSH gets neither an
+/// interactive nor a login shell, so a PATH set in `~/.bash_profile` or after `~/.bashrc`'s
+/// interactive check (where `~/.local/bin`, skiff's usual place, tends to be) would be missing.
+fn loginShell(comptime command: []const u8) []const u8 {
+    return "exec \"$SHELL\" -lc '" ++ command ++ "'";
+}
+
+/// Whether a session's name goes into the server's shell as it is (skiff's names do).
+fn plainName(name: []const u8) bool {
+    if (name.len == 0) return false;
+    for (name) |byte| switch (byte) {
+        'a'...'z', 'A'...'Z', '0'...'9', '.', '_', '-', '@', ':', '+' => {},
+        else => return false,
+    };
+    return true;
 }
 
 pub fn sshExecutable(alloc: std.mem.Allocator) ![]u8 {
@@ -684,7 +701,8 @@ fn columnProc(hwnd: HWND, msg: u32, wParam: WPARAM, lParam: LPARAM) callconv(.wi
 }
 
 /// Opens, in a new tab of `host`, the session its column was clicked on: `ssh -t <server> skiff
-/// open <name>`, as an SSH profile (no shell integration, home as its directory).
+/// open <name>` (through the login shell, `loginShell`), as an SSH profile (no shell
+/// integration, home as its directory).
 pub fn openPending(host: *Host) void {
     var name_buf: [128]u8 = undefined;
     lock();
@@ -695,6 +713,10 @@ pub fn openPending(host: *Host) void {
     unlock();
     if (len == 0 or current.len == 0) return;
     const name = name_buf[0..len];
+    if (!plainName(name)) {
+        log.warn("skiff session name not opened: it would need quoting", .{});
+        return;
+    }
 
     const alloc = std.heap.page_allocator;
     const ssh = sshExecutable(alloc) catch return;
@@ -703,11 +725,11 @@ pub fn openPending(host: *Host) void {
     defer alloc.free(ssh_z);
     const server_z = alloc.dupeSentinel(u8, current.get(), 0) catch return;
     defer alloc.free(server_z);
-    const name_z = alloc.dupeSentinel(u8, name, 0) catch return;
-    defer alloc.free(name_z);
+    const command = std.fmt.allocPrintSentinel(alloc, "exec \"$SHELL\" -lc 'skiff open {s}'", .{name}, 0) catch return;
+    defer alloc.free(command);
     const key = std.fmt.allocPrint(alloc, "skiff:{s}", .{name}) catch return;
     defer alloc.free(key);
-    const argv = [_][:0]const u8{ ssh_z, "-t", "-o", "ClearAllForwardings=yes", server_z, "skiff", "open", name_z };
+    const argv = [_][:0]const u8{ ssh_z, "-t", "-o", "ClearAllForwardings=yes", server_z, command };
     const profile: windows_shell.Profile = .{
         .kind = .ssh,
         .key = key,
