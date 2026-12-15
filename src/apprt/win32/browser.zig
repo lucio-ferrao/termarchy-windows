@@ -1,10 +1,12 @@
 //! Termarchy: the server's browser tabs, each in a window of its own.
 //!
-//! A worker keeps an SSH tunnel from a local port to the server's Chromium DevTools port
-//! (`ssh -N -L 127.0.0.1:19222:127.0.0.1:9222 <host>`) and reads its tabs every 3 s
-//! (`/json/list`); the skiff column shows them under "Browser". A click opens the tab in a
-//! window that shows its screencast and sends it the mouse, the wheel and the keyboard, as the
-//! Android Termarchy's browser windows do. Ctrl+V types this PC's clipboard into the page.
+//! The way to the server's Chromium DevTools port is the server's `LocalForward` in the SSH
+//! config, for example `LocalForward 127.0.0.1:19222 127.0.0.1:9222` under its `Host`: a worker
+//! keeps `ssh -N <server>` running for it and reads the tabs every 3 s (`/json/list`) at the
+//! forward's local end; the skiff column shows them under "Browser". A server with no
+//! `LocalForward` has no browser tabs. A click opens the tab in a window that shows its
+//! screencast and sends it the mouse, the wheel and the keyboard, as the Android Termarchy's
+//! browser windows do. Ctrl+V types this PC's clipboard into the page.
 
 const std = @import("std");
 const wuffs = @import("wuffs");
@@ -13,6 +15,7 @@ const c = @import("consts.zig");
 const cdp = @import("cdp.zig");
 const gdi = @import("gdi.zig");
 const global = @import("../../global.zig");
+const skiff = @import("skiff.zig");
 const sys = @import("sys.zig");
 const thread_role = @import("../../sync/thread_role.zig");
 const windows_ext = @import("../../os/windows_ext.zig");
@@ -24,12 +27,9 @@ const PAINTSTRUCT = win32.PAINTSTRUCT;
 const RECT = win32.RECT;
 const WNDCLASSEXW = win32.WNDCLASSEXW;
 const WPARAM = win32.WPARAM;
+const HANDLE = std.os.windows.HANDLE;
 
 const log = std.log.scoped(.termarchy_browser);
-
-/// The tunnel's local end, and the server's DevTools port it reaches.
-const local_port: u16 = 19222;
-const remote_port: u16 = 9222;
 
 const background: u32 = 0x00251818; // the column's #181825, as COLORREF
 const text_color: u32 = 0x00b29993;
@@ -63,33 +63,48 @@ fn io() std.Io {
 // ---------------------------------------------------------------------------------------------
 // The tabs, from the tunnel.
 
+/// A local end of the server's `LocalForward`s, as `ip:port` or `[ipv6]:port`.
+const Endpoint = struct {
+    buf: [64]u8 = undefined,
+    len: usize = 0,
+
+    fn get(self: *const Endpoint) []const u8 {
+        return self.buf[0..self.len];
+    }
+};
+
 const Tabs = struct {
     mutex: std.Io.Mutex = .init,
     parsed: ?std.json.Parsed([]cdp.Page) = null,
     /// The tabs worth showing, pointing into `parsed`.
     shown: std.ArrayList(cdp.Page) = .empty,
     started: bool = false,
+    /// The server's `LocalForward`s, local ends, as `ssh -G` gives them.
+    forwards: [8]Endpoint = @splat(.{}),
+    forward_count: usize = 0,
+    /// The forward the browser answered on last; the views connect to it.
+    answering: Endpoint = .{},
+    /// The running tunnel, to end it when the server changes.
+    process: ?HANDLE = null,
     /// The views open now, for their titles.
     views: [16]?*View = @splat(null),
 };
 
 var tabs: Tabs = .{};
 
-/// Starts the tunnel to `host` and the reading of its tabs, once; `repaint` is called (without
-/// any lock held) when the tabs change.
-pub fn start(host: []const u8, repaint: *const fn () void) void {
+/// Starts the tunnel to the server's browser and the reading of its tabs, once.
+pub fn start() void {
     tabs.mutex.lockUncancelable(io());
     const started = tabs.started;
     tabs.started = true;
     tabs.mutex.unlock(io());
     if (started) return;
-    const owned = std.heap.page_allocator.dupe(u8, host) catch return;
-    const tunnel = std.Thread.spawn(.{}, tunnelMain, .{owned}) catch |err| {
+    const tunnel = std.Thread.spawn(.{}, tunnelMain, .{}) catch |err| {
         log.warn("browser tunnel did not start err={}", .{err});
         return;
     };
     tunnel.detach();
-    const poller = std.Thread.spawn(.{}, pollMain, .{repaint}) catch |err| {
+    const poller = std.Thread.spawn(.{}, pollMain, .{}) catch |err| {
         log.warn("browser tab list did not start err={}", .{err});
         return;
     };
@@ -106,50 +121,166 @@ pub fn unlockTabs() void {
     tabs.mutex.unlock(io());
 }
 
-/// Keeps `ssh -N -L` running: again 10 s after it ends (no server, or the port already taken,
-/// as by another Termarchy's tunnel, which serves just as well).
-fn tunnelMain(host: []const u8) void {
-    const role_scope = thread_role.enter(.{ .worker = "browser-tunnel" });
-    defer role_scope.exit();
-    const alloc = std.heap.page_allocator;
-    var forward_buf: [64]u8 = undefined;
-    const forward = std.fmt.bufPrint(&forward_buf, "127.0.0.1:{d}:127.0.0.1:{d}", .{ local_port, remote_port }) catch return;
-    while (true) {
-        tunnel: {
-            const ssh = sshExecutable(alloc) catch break :tunnel;
-            defer alloc.free(ssh);
-            var child = windows_ext.spawnChildHoldingInheritLock(io(), .{
-                .argv = &.{ ssh, "-N", "-T", "-o", "BatchMode=yes", "-o", "ExitOnForwardFailure=yes", "-o", "ServerAliveInterval=30", "-L", forward, host },
-                .stdin = .ignore,
-                .stdout = .ignore,
-                .stderr = .ignore,
-                .create_no_window = true,
-            }) catch |err| {
-                log.warn("browser tunnel ssh did not start err={}", .{err});
-                break :tunnel;
-            };
-            _ = child.wait(io()) catch {};
-        }
-        std.Io.sleep(io(), .fromSeconds(10), .awake) catch {};
+/// The server changed (UI thread): the tunnel ends, the tabs go, and so do their windows.
+pub fn serverChanged() void {
+    var windows: [16]?HWND = @splat(null);
+    tabs.mutex.lockUncancelable(io());
+    if (tabs.process) |process| _ = sys.TerminateProcess(process, 1);
+    tabs.forward_count = 0;
+    tabs.answering.len = 0;
+    for (tabs.views, 0..) |maybe, index| {
+        if (maybe) |view| windows[index] = view.hwnd;
+    }
+    tabs.mutex.unlock(io());
+    _ = keep(null);
+    for (windows) |maybe| {
+        if (maybe) |hwnd| _ = sys.DestroyWindow(hwnd);
     }
 }
 
-fn sshExecutable(alloc: std.mem.Allocator) ![]u8 {
-    const fallback = "C:\\Windows\\System32\\OpenSSH\\ssh.exe";
-    std.Io.Dir.accessAbsolute(io(), fallback, .{}) catch return try alloc.dupe(u8, "ssh.exe");
-    return try alloc.dupe(u8, fallback);
+/// Keeps a tunnel to the server for as long as it has a `LocalForward`: `ssh -N <server>`,
+/// which opens the forwards its SSH config gives it. A forward that already answers (as
+/// another Termarchy's tunnel would) needs none. After a tunnel that brought no tabs, the next
+/// try waits twice as long, up to 5 minutes, since each may ask for a key's approval.
+fn tunnelMain() void {
+    const role_scope = thread_role.enter(.{ .worker = "browser-tunnel" });
+    defer role_scope.exit();
+    const alloc = std.heap.page_allocator;
+    var delay: u32 = 10;
+    while (true) {
+        const now = skiff.currentServer();
+        if (now.server.len == 0) {
+            skiff.waitUnlessChanged(now.generation, 3600);
+            continue;
+        }
+        const count = discoverForwards(alloc, now.server.get(), now.generation);
+        if (count == 0) {
+            skiff.waitUnlessChanged(now.generation, 60);
+            continue;
+        }
+        if (anyForwardAnswers(alloc)) {
+            skiff.waitUnlessChanged(now.generation, 10);
+            continue;
+        }
+        const had_tabs = runTunnel(alloc, now.server.get(), now.generation);
+        delay = if (had_tabs) 10 else @min(delay * 2, 300);
+        skiff.waitUnlessChanged(now.generation, delay);
+    }
 }
 
-/// Reads the tabs every 3 s; on a change, keeps them, retitles the open views and repaints.
-fn pollMain(repaint: *const fn () void) void {
+/// Reads the server's `LocalForward`s with `ssh -G` (no connection), keeps their local ends,
+/// and returns how many there are.
+fn discoverForwards(alloc: std.mem.Allocator, server: []const u8, generation: u32) usize {
+    const ssh = skiff.sshExecutable(alloc) catch return 0;
+    defer alloc.free(ssh);
+    var child = windows_ext.spawnChildHoldingInheritLock(io(), .{
+        .argv = &.{ ssh, "-G", server },
+        .stdin = .ignore,
+        .stdout = .pipe,
+        .stderr = .ignore,
+        .create_no_window = true,
+    }) catch return 0;
+    var found: [8]Endpoint = @splat(.{});
+    var count: usize = 0;
+    read: {
+        const stdout = child.stdout orelse break :read;
+        var buffer: [16 * 1024]u8 = undefined;
+        var reader = stdout.readerStreaming(io(), &buffer);
+        const output = reader.interface.allocRemaining(alloc, .limited(1 << 20)) catch break :read;
+        defer alloc.free(output);
+        var it = std.mem.splitScalar(u8, output, '\n');
+        while (it.next()) |raw| {
+            const line = std.mem.trim(u8, raw, " \r\t");
+            const prefix = "localforward ";
+            if (!std.ascii.startsWithIgnoreCase(line, prefix)) continue;
+            const spec = line[prefix.len..];
+            const listen = spec[0 .. std.mem.indexOfScalar(u8, spec, ' ') orelse spec.len];
+            if (count == found.len) break;
+            if (cdp.forwardEndpoint(listen, &found[count].buf)) |text| {
+                found[count].len = text.len;
+                count += 1;
+            }
+        }
+    }
+    _ = child.wait(io()) catch {};
+    // The skiff lock is never taken inside the tabs' (the column's painting takes them the
+    // other way round).
+    if (skiff.serverChanged(generation)) return 0;
+    tabs.mutex.lockUncancelable(io());
+    defer tabs.mutex.unlock(io());
+    tabs.forwards = found;
+    tabs.forward_count = count;
+    return count;
+}
+
+fn forwardsNow() struct { list: [8]Endpoint, count: usize } {
+    tabs.mutex.lockUncancelable(io());
+    defer tabs.mutex.unlock(io());
+    return .{ .list = tabs.forwards, .count = tabs.forward_count };
+}
+
+fn anyForwardAnswers(alloc: std.mem.Allocator) bool {
+    const now = forwardsNow();
+    for (now.list[0..now.count]) |endpoint| {
+        const parsed = cdp.listTargets(alloc, io(), endpoint.get()) catch continue;
+        parsed.deinit();
+        return true;
+    }
+    return false;
+}
+
+/// Runs `ssh -N <server>` until it ends; whether the browser answered meanwhile.
+fn runTunnel(alloc: std.mem.Allocator, server: []const u8, generation: u32) bool {
+    const ssh = skiff.sshExecutable(alloc) catch return false;
+    defer alloc.free(ssh);
+    var child = windows_ext.spawnChildHoldingInheritLock(io(), .{
+        .argv = &.{ ssh, "-N", "-T", "-o", "BatchMode=yes", "-o", "ExitOnForwardFailure=yes", "-o", "ServerAliveInterval=30", server },
+        .stdin = .ignore,
+        .stdout = .ignore,
+        .stderr = .ignore,
+        .create_no_window = true,
+    }) catch |err| {
+        log.warn("browser tunnel ssh did not start err={}", .{err});
+        return false;
+    };
+    const changed = skiff.serverChanged(generation);
+    tabs.mutex.lockUncancelable(io());
+    if (changed) _ = sys.TerminateProcess(child.id.?, 1) else tabs.process = child.id;
+    tabs.answering.len = 0;
+    tabs.mutex.unlock(io());
+    _ = child.wait(io()) catch {};
+    tabs.mutex.lockUncancelable(io());
+    defer tabs.mutex.unlock(io());
+    tabs.process = null;
+    return tabs.answering.len > 0;
+}
+
+/// Reads the tabs every 3 s from the first forward that answers; on a change, keeps them,
+/// retitles the open views and repaints the columns.
+fn pollMain() void {
     const role_scope = thread_role.enter(.{ .worker = "browser-tabs" });
     defer role_scope.exit();
     const alloc = std.heap.page_allocator;
     while (true) {
-        const parsed: ?std.json.Parsed([]cdp.Page) = cdp.listTargets(alloc, io(), local_port) catch null;
-        if (keep(parsed)) repaint();
+        const now = forwardsNow();
+        var parsed: ?std.json.Parsed([]cdp.Page) = null;
+        for (now.list[0..now.count]) |endpoint| {
+            parsed = cdp.listTargets(alloc, io(), endpoint.get()) catch continue;
+            tabs.mutex.lockUncancelable(io());
+            tabs.answering = endpoint;
+            tabs.mutex.unlock(io());
+            break;
+        }
+        if (keep(parsed)) skiff.repaintColumns();
         std.Io.sleep(io(), .fromSeconds(3), .awake) catch {};
     }
+}
+
+/// The endpoint the views connect to: the forward the browser answered on last.
+fn answeringEndpoint() Endpoint {
+    tabs.mutex.lockUncancelable(io());
+    defer tabs.mutex.unlock(io());
+    return tabs.answering;
 }
 
 /// Keeps a new list (null: none, no tunnel); whether what is shown changed.
@@ -347,7 +478,9 @@ fn viewMain(view: *View) void {
 }
 
 fn follow(view: *View, alloc: std.mem.Allocator, path: []const u8) !void {
-    const socket = try cdp.Socket.open(alloc, io(), local_port, path);
+    const endpoint = answeringEndpoint();
+    if (endpoint.len == 0) return error.NoBrowser;
+    const socket = try cdp.Socket.open(alloc, io(), endpoint.get(), path);
     view.lock();
     if (view.closing.load(.acquire)) {
         view.unlock();

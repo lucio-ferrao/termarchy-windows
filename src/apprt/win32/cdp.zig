@@ -1,6 +1,7 @@
-//! Termarchy: a Chromium's DevTools protocol (CDP) on a local port, the end of a tunnel to the
-//! server's browser. Only what the browser windows need: the list of tabs (`GET /json/list`) and
-//! a WebSocket to one tab, with its frames as text. Nothing here is Win32: it runs on any `Io`.
+//! Termarchy: a Chromium's DevTools protocol (CDP) at a local endpoint (`ip:port`, or
+//! `[ipv6]:port`), the end of a tunnel to the server's browser. Only what the browser windows
+//! need: the list of tabs (`GET /json/list`) and a WebSocket to one tab, with its frames as
+//! text. Nothing here is Win32: it runs on any `Io`.
 
 const std = @import("std");
 const Io = std.Io;
@@ -15,8 +16,8 @@ pub const Page = struct {
 };
 
 /// The browser's tabs and other targets, in its order (the last used first). Free with `deinit`.
-pub fn listTargets(alloc: Allocator, io: Io, port: u16) !std.json.Parsed([]Page) {
-    const body = try httpGet(alloc, io, port, "/json/list");
+pub fn listTargets(alloc: Allocator, io: Io, endpoint: []const u8) !std.json.Parsed([]Page) {
+    const body = try httpGet(alloc, io, endpoint, "/json/list");
     defer alloc.free(body);
     return try std.json.parseFromSlice([]Page, alloc, body, .{ .ignore_unknown_fields = true, .allocate = .alloc_always });
 }
@@ -26,18 +27,51 @@ pub fn isTab(page: Page) bool {
     return std.mem.eql(u8, page.type, "page") and !std.mem.startsWith(u8, page.url, "devtools://");
 }
 
-fn connect(io: Io, port: u16) !Io.net.Stream {
-    const address = try Io.net.IpAddress.parseIp4("127.0.0.1", port);
+/// The address of an endpoint written `ip:port` or `[ipv6]:port`.
+pub fn parseEndpoint(endpoint: []const u8) !Io.net.IpAddress {
+    const colon = std.mem.lastIndexOfScalar(u8, endpoint, ':') orelse return error.InvalidEndpoint;
+    const port = try std.fmt.parseInt(u16, endpoint[colon + 1 ..], 10);
+    var host = endpoint[0..colon];
+    if (host.len >= 2 and host[0] == '[' and host[host.len - 1] == ']') host = host[1 .. host.len - 1];
+    return try Io.net.IpAddress.parse(host, port);
+}
+
+/// The local end of a forward as `ssh -G` writes it (`[127.0.0.1]:19222`, `19222`,
+/// `[localhost]:19222`), as an endpoint to connect to; null for a Unix socket's.
+pub fn forwardEndpoint(listen: []const u8, out: []u8) ?[]const u8 {
+    var host: []const u8 = "";
+    var port_text = listen;
+    if (std.mem.startsWith(u8, listen, "[")) {
+        const close = std.mem.indexOfScalar(u8, listen, ']') orelse return null;
+        host = listen[1..close];
+        if (close + 2 > listen.len or listen[close + 1] != ':') return null;
+        port_text = listen[close + 2 ..];
+    } else if (std.mem.lastIndexOfScalar(u8, listen, ':')) |colon| {
+        host = listen[0..colon];
+        port_text = listen[colon + 1 ..];
+    }
+    const port = std.fmt.parseInt(u16, port_text, 10) catch return null;
+    if (host.len == 0 or std.mem.eql(u8, host, "*") or std.mem.eql(u8, host, "0.0.0.0") or std.ascii.eqlIgnoreCase(host, "localhost")) host = "127.0.0.1";
+    if (std.mem.eql(u8, host, "::")) host = "::1";
+    const text = if (std.mem.indexOfScalar(u8, host, ':') != null)
+        std.fmt.bufPrint(out, "[{s}]:{d}", .{ host, port }) catch return null
+    else
+        std.fmt.bufPrint(out, "{s}:{d}", .{ host, port }) catch return null;
+    return text;
+}
+
+fn connect(io: Io, endpoint: []const u8) !Io.net.Stream {
+    const address = try parseEndpoint(endpoint);
     return try address.connect(io, .{ .mode = .stream, .protocol = .tcp });
 }
 
 /// The body of the browser's answer to `GET path`, on a connection of its own.
-fn httpGet(alloc: Allocator, io: Io, port: u16, path: []const u8) ![]u8 {
-    const stream = try connect(io, port);
+fn httpGet(alloc: Allocator, io: Io, endpoint: []const u8, path: []const u8) ![]u8 {
+    const stream = try connect(io, endpoint);
     defer stream.close(io);
     var write_buf: [512]u8 = undefined;
     var writer = stream.writer(io, &write_buf);
-    try writer.interface.print("GET {s} HTTP/1.1\r\nHost: 127.0.0.1:{d}\r\nConnection: close\r\n\r\n", .{ path, port });
+    try writer.interface.print("GET {s} HTTP/1.1\r\nHost: {s}\r\nConnection: close\r\n\r\n", .{ path, endpoint });
     try writer.interface.flush();
     var read_buf: [16 * 1024]u8 = undefined;
     var reader = stream.reader(io, &read_buf);
@@ -76,13 +110,13 @@ pub const Socket = struct {
     next_id: std.atomic.Value(u32) = .init(1),
 
     /// Connects and makes the WebSocket handshake. Free with `deinit`.
-    pub fn open(alloc: Allocator, io: Io, port: u16, path: []const u8) !*Socket {
+    pub fn open(alloc: Allocator, io: Io, endpoint: []const u8, path: []const u8) !*Socket {
         const self = try alloc.create(Socket);
         errdefer alloc.destroy(self);
         self.* = .{
             .alloc = alloc,
             .io = io,
-            .stream = try connect(io, port),
+            .stream = try connect(io, endpoint),
             .reader = undefined,
             .read_buf = undefined,
         };
@@ -96,9 +130,9 @@ pub const Socket = struct {
         var write_buf: [512]u8 = undefined;
         var writer = self.stream.writer(io, &write_buf);
         try writer.interface.print(
-            "GET {s} HTTP/1.1\r\nHost: 127.0.0.1:{d}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n" ++
+            "GET {s} HTTP/1.1\r\nHost: {s}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n" ++
                 "Sec-WebSocket-Key: {s}\r\nSec-WebSocket-Version: 13\r\n\r\n",
-            .{ path, port, &key },
+            .{ path, endpoint, &key },
         );
         try writer.interface.flush();
 
@@ -258,4 +292,20 @@ pub fn parseFrame(alloc: Allocator, message: []const u8) !std.json.Parsed(Frame)
 /// `text` as a JSON string, for a call's params.
 pub fn jsonString(text: []const u8) std.json.Formatter([]const u8) {
     return std.json.fmt(text, .{});
+}
+
+test "forwardEndpoint reads the local ends ssh -G writes" {
+    var buf: [64]u8 = undefined;
+    try std.testing.expectEqualStrings("127.0.0.1:19222", forwardEndpoint("[127.0.0.1]:19222", &buf).?);
+    try std.testing.expectEqualStrings("127.0.0.1:8080", forwardEndpoint("8080", &buf).?);
+    try std.testing.expectEqualStrings("127.0.0.1:9000", forwardEndpoint("[localhost]:9000", &buf).?);
+    try std.testing.expectEqualStrings("127.0.0.1:9001", forwardEndpoint("[*]:9001", &buf).?);
+    try std.testing.expectEqualStrings("[::1]:9002", forwardEndpoint("[::1]:9002", &buf).?);
+    try std.testing.expectEqual(@as(?[]const u8, null), forwardEndpoint("/tmp/socket", &buf));
+}
+
+test "parseEndpoint takes IPv4 and bracketed IPv6" {
+    _ = try parseEndpoint("127.0.0.1:19222");
+    _ = try parseEndpoint("[::1]:19222");
+    try std.testing.expectError(error.InvalidEndpoint, parseEndpoint("19222"));
 }
