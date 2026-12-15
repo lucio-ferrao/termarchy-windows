@@ -37,7 +37,8 @@ const ipc_server_instance_access = c.PIPE_ACCESS_DUPLEX | win32_types.FILE_FLAG_
 /// is created BEFORE the previous handle is closed, so the name is never
 /// momentarily unowned for a squatter to take.
 const ipc_server_pipe_access = ipc_server_instance_access | c.FILE_FLAG_FIRST_PIPE_INSTANCE;
-const ipc_pipe_prefix = "\\\\.\\pipe\\noctty.";
+// Termarchy: its own pipe, so a new termarchy.exe never hands its window to a running Noctty.
+const ipc_pipe_prefix = "\\\\.\\pipe\\termarchy.";
 
 const ForwardedArgIterator = struct {
     args: []const [:0]const u8,
@@ -2092,14 +2093,14 @@ test "win32 elevated IPC pipe names are integrity scoped" {
 
     const medium_utf8 = try std.unicode.utf16LeToUtf8Alloc(std.testing.allocator, medium_name[0..medium_name.len]);
     defer std.testing.allocator.free(medium_utf8);
-    try std.testing.expectEqualStrings("\\\\.\\pipe\\noctty.demo_class.medium", medium_utf8);
+    try std.testing.expectEqualStrings("\\\\.\\pipe\\termarchy.demo_class.medium", medium_utf8);
 
     const elevated_name = try allocIpcPipeName(std.testing.allocator, "demo class", true);
     defer std.testing.allocator.free(elevated_name);
 
     const elevated_utf8 = try std.unicode.utf16LeToUtf8Alloc(std.testing.allocator, elevated_name[0..elevated_name.len]);
     defer std.testing.allocator.free(elevated_utf8);
-    try std.testing.expectEqualStrings("\\\\.\\pipe\\noctty.demo_class.elevated", elevated_utf8);
+    try std.testing.expectEqualStrings("\\\\.\\pipe\\termarchy.demo_class.elevated", elevated_utf8);
 
     const adversarial_medium = try allocIpcPipeName(std.testing.allocator, "demo class.elevated", false);
     defer std.testing.allocator.free(adversarial_medium);
@@ -3261,7 +3262,7 @@ test "win32 launch-layout IPC validates names before cold fallback" {
 
     const pipe_name = try std.unicode.utf8ToUtf16LeAllocZ(
         std.testing.allocator,
-        "\\\\.\\pipe\\noctty.test.launch-layout-invalid-name",
+        "\\\\.\\pipe\\termarchy.test.launch-layout-invalid-name",
     );
     defer std.testing.allocator.free(pipe_name);
 
@@ -3282,7 +3283,7 @@ test "win32 startup layout forwarding intercepts before generic argv" {
 
     const pipe_name = try std.unicode.utf8ToUtf16LeAllocZ(
         std.testing.allocator,
-        "\\\\.\\pipe\\noctty.test.startup-layout-invalid-name",
+        "\\\\.\\pipe\\termarchy.test.startup-layout-invalid-name",
     );
     defer std.testing.allocator.free(pipe_name);
 

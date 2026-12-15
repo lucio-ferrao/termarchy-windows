@@ -35,7 +35,7 @@ function Initialize-InteractiveWin11HostedIdentity {
 
 # The leaf's run token: 32 hex digits the runner draws fresh for every leaf it runs (<run>\staged.json). The leaf's
 # sandbox lives under its run directory by it and every noctty class it names ends in it, so no two runs, nor a run
-# and the legacy route, share a sandbox, a state file or an IPC pipe (`\\.\pipe\noctty.<class>`; ipc_server.zig).
+# and the legacy route, share a sandbox, a state file or an IPC pipe (`\\.\pipe\termarchy.<class>`; ipc_server.zig).
 function Get-InteractiveWin11HostedRunToken {
     if (-not $env:NOCTTY_GUI_HIDDEN_RUN) { throw 'gui-hidden: NOCTTY_GUI_HIDDEN_RUN is not set.' }
     $staged = [IO.File]::ReadAllText((Join-Path $env:NOCTTY_GUI_HIDDEN_RUN 'staged.json')) | ConvertFrom-Json
