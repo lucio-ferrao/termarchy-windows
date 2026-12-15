@@ -484,12 +484,29 @@ fn lineHeight(column: HWND, line: Line) i32 {
     };
 }
 
+extern "gdi32" fn CreateCompatibleBitmap(hdc: win32.HDC, cx: i32, cy: i32) callconv(.winapi) ?*anyopaque;
+const SRCCOPY: u32 = 0x00CC0020;
+
+/// Paints the column off screen and copies it at once, so a repaint does not flicker.
 fn paint(column: HWND) void {
     var ps: PAINTSTRUCT = undefined;
-    const hdc = sys.BeginPaint(column, &ps) orelse return;
+    const screen = sys.BeginPaint(column, &ps) orelse return;
     defer _ = sys.EndPaint(column, &ps);
     var client: RECT = undefined;
     _ = sys.GetClientRect(column, &client);
+    const width = @max(client.right, 1);
+    const height = @max(client.bottom, 1);
+    const hdc = sys.CreateCompatibleDC(screen) orelse return draw(column, screen, client);
+    defer _ = sys.DeleteDC(hdc);
+    const bitmap = CreateCompatibleBitmap(screen, width, height) orelse return draw(column, screen, client);
+    defer _ = sys.DeleteObject(bitmap);
+    const previous = sys.SelectObject(hdc, bitmap);
+    defer _ = sys.SelectObject(hdc, previous);
+    draw(column, hdc, client);
+    _ = sys.BitBlt(screen, 0, 0, width, height, hdc, 0, 0, SRCCOPY);
+}
+
+fn draw(column: HWND, hdc: win32.HDC, client: RECT) void {
     gdi.fillSolidRect(hdc, client, background);
     _ = sys.SetBkMode(hdc, c.TRANSPARENT);
 
@@ -503,7 +520,7 @@ fn paint(column: HWND) void {
     var buf: [256]Line = undefined;
     const count = lines(pages.len, &buf);
     var y: i32 = pad;
-    const hovered = hoveredLine(column, pages.len);
+    const hovered = if (hover_column == column) hover_line else null;
     for (buf[0..count], 0..) |line, index| {
         const height = lineHeight(column, line);
         const hoverable = switch (line) {
@@ -562,13 +579,27 @@ fn drawText(hdc: win32.HDC, text: []const u8, rect: *RECT) void {
     gdi.drawTextWz(hdc, wide[0..len :0], rect, c.DT_SINGLELINE | c.DT_VCENTER | c.DT_END_ELLIPSIS | c.DT_NOPREFIX);
 }
 
-/// The line under the mouse, from the column's last WM_MOUSEMOVE.
+/// The line under the mouse in the column it is over (null: none), from WM_MOUSEMOVE.
 var hover_column: ?HWND = null;
-var hover_y: i32 = -1;
+var hover_line: ?usize = null;
 
-fn hoveredLine(column: HWND, tab_count: usize) ?usize {
-    if (hover_column != column or hover_y < 0) return null;
-    return lineAt(column, hover_y, tab_count);
+/// Follows the mouse over `column`: repaints only when the line under it changes.
+fn hover(column: HWND, y: ?i32) void {
+    const line: ?usize = if (y) |at| blk: {
+        lock();
+        defer unlock();
+        const pages = browser.lockTabs();
+        defer browser.unlockTabs();
+        break :blk lineAt(column, at, pages.len);
+    } else null;
+    if (hover_column == column and hover_line == line) return;
+    const old = hover_column;
+    hover_column = if (line != null) column else null;
+    hover_line = line;
+    if (old) |o| if (o != column) {
+        _ = sys.InvalidateRect(o, null, 0);
+    };
+    _ = sys.InvalidateRect(column, null, 0);
 }
 
 /// Which painted line is at `y` in `column`, and where it starts; call with the lock and the
@@ -680,11 +711,14 @@ fn columnProc(hwnd: HWND, msg: u32, wParam: WPARAM, lParam: LPARAM) callconv(.wi
         c.WM_ERASEBKGND => return 1,
         c.WM_MOUSEMOVE => {
             const y: i32 = @as(i16, @bitCast(@as(u16, @truncate(@as(usize, @bitCast(lParam)) >> 16))));
-            if (hover_column != hwnd or hover_y != y) {
-                hover_column = hwnd;
-                hover_y = y;
-                _ = sys.InvalidateRect(hwnd, null, 0);
-            }
+            // Told when the mouse leaves, to drop the highlight.
+            var track: sys.TRACKMOUSEEVENT = .{ .cbSize = @sizeOf(sys.TRACKMOUSEEVENT), .dwFlags = c.TME_LEAVE, .hwndTrack = hwnd, .dwHoverTime = 0 };
+            _ = sys.TrackMouseEvent(&track);
+            hover(hwnd, y);
+            return 0;
+        },
+        c.WM_MOUSELEAVE => {
+            hover(hwnd, null);
             return 0;
         },
         c.WM_LBUTTONUP => {
