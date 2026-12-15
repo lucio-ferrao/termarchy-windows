@@ -227,6 +227,10 @@ pub const WM_WINHOSTTY_TAB_MOVE = WM_APP + 18;
 pub const WM_TERMARCHY_SKIFF_OPEN = WM_APP + 19;
 /// Termarchy: a browser window's page has a new title (`browser.zig`).
 pub const WM_TERMARCHY_BROWSER_TITLE = WM_APP + 20;
+/// Termarchy: open the settings, from the skiff column's "Settings" line.
+pub const WM_TERMARCHY_SETTINGS = WM_APP + 21;
+/// Termarchy: the skiff column's "New session" field lost the focus.
+pub const WM_TERMARCHY_SKIFF_EDIT_END = WM_APP + 22;
 
 pub const PM_NOREMOVE: UINT = 0x0000;
 pub const PM_REMOVE: UINT = 0x0001;

@@ -12830,6 +12830,10 @@ pub fn hostWindowProc(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM) cal
             if (host) |v| skiff.openPending(v);
             return 0;
         },
+        c.WM_TERMARCHY_SETTINGS => {
+            if (host) |v| v.app.openConfig() catch |err| std.log.warn("termarchy settings did not open err={}", .{err});
+            return 0;
+        },
         c.WM_WINHOSTTY_RENDERER_SWITCHED => {
             if (host) |v| window_state.refreshBackgroundOpacity(v);
             return 0;
