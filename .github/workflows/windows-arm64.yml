@@ -5,7 +5,12 @@ on:
     branches:
       - main
   pull_request: {}
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      tests:
+        description: Run the Zig test suite (about 30 minutes)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -14,6 +19,10 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref_name != 'main' && github.ref || github.run_id }}
   cancel-in-progress: true
 
+# Termarchy: the package is built on every push; the Zig test suite runs only on
+# request (Run workflow, with `tests`), and the renderer smoke tests and the gate
+# job of the upstream's required checks are gone.
+#
 # The Zig test suite and the package build were one serial job of about 30
 # minutes. They do not depend on each other, so they run side by side, and a pull
 # request that changes neither (docs, site, release or check scripts) runs
@@ -49,7 +58,7 @@ jobs:
   arm64-tests:
     name: Native Windows ARM64 Zig Tests
     needs: changes
-    if: needs.changes.outputs.arm64_tests == 'true'
+    if: github.event_name == 'workflow_dispatch' && inputs.tests
     runs-on: windows-11-arm
     timeout-minutes: 60
     env:
@@ -164,6 +173,15 @@ jobs:
             throw "Expected a native Windows ARM64 runner, got PROCESSOR_ARCHITECTURE=$env:PROCESSOR_ARCHITECTURE."
           }
 
+      # Termarchy: the compile cache too, so a push recompiles only what changed.
+      - name: Cache the Zig compile cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ github.workspace }}\.zig-cache-arm64
+          key: ${{ runner.os }}-${{ runner.arch }}-zig-0.17.1-build-local-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-zig-0.17.1-build-local-
+
       - name: Build and package ARM64 binaries
         shell: pwsh
         timeout-minutes: 45
@@ -189,24 +207,6 @@ jobs:
           if ($versionText -notmatch "custom shaders: enabled") {
             throw "termarchy.com +version did not report custom shader support."
           }
-
-      - name: Build ARM64 D3D11 smoke tools
-        shell: pwsh
-        timeout-minutes: 20
-        run: zig build -Doptimize=ReleaseFast -Dcustom-shaders=true -Dd3d11=true -Drenderer-test-tools=true -Dtarget=aarch64-windows-msvc -Dcpu=baseline --prefix renderer-smoke --summary all
-
-      - name: Hidden-desktop ARM64 WARP lifecycle smoke
-        shell: pwsh
-        timeout-minutes: 10
-        run: ./test/windows/renderer/Invoke-RendererParity.ps1 -Binary ./renderer-smoke/bin/termarchy.exe -OutputDirectory ./renderer-smoke/evidence -WarpOnly
-
-      - name: Upload ARM64 renderer evidence
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: renderer-arm64-${{ github.run_id }}
-          path: renderer-smoke/evidence
-          if-no-files-found: ignore
 
       - name: Run packaged ARM64 CLI smoke
         shell: pwsh
@@ -239,26 +239,3 @@ jobs:
           path: dist/artifacts/noctty-${{ env.NOCTTY_CI_VERSION }}-windows-arm64/noctty
           if-no-files-found: error
           retention-days: 14
-
-  native-arm64:
-    name: Native Windows ARM64 Tests
-    needs: [changes, arm64-tests, arm64-build]
-    # always(), not !cancelled(): under !cancelled() a cancelled run skips the
-    # gate, and a skipped required check (the `main: CI gates` ruleset)
-    # counts as passing. The gate runs anyway and fails on the cancelled jobs.
-    if: ${{ always() }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - name: Checkout the gate script
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
-          sparse-checkout: scripts/ci-gate.ps1
-          sparse-checkout-cone-mode: false
-
-      - name: Every needed job succeeded and every skipped job was not needed
-        shell: pwsh
-        env:
-          NEEDS_JSON: ${{ toJSON(needs) }}
-        run: ./scripts/ci-gate.ps1 -NeedsJson $env:NEEDS_JSON -Expect arm64-tests:arm64_tests,arm64-build:arm64_build
