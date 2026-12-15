@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="18 18 72 72">
+  <!-- Termarchy: the Android Termarchy's launcher icon (compose-app ic_launcher_foreground), on
+       black with rounded corners: a ghost without eyes, a line in their place, its hem the crown
+       of three "^" of Keyarchy. dist/windows/noctty.ico holds it at 16, 20, 24, 32, 48, 64, 128
+       and 256 px, each rendered at its size (rsvg-convert), the three smallest with stroke-width
+       5.6 so the crown does not blur. -->
+  <rect x="18" y="18" width="72" height="72" rx="14" fill="#000000"/>
+  <path d="M36,54 C36,34 72,34 72,54 L72,78 L66.71,67.94 L61.41,78 L59.29,78 L54,63.18 L48.71,78 L46.59,78 L41.29,67.94 L36,78 Z"
+        fill="none" stroke="#FFFFFF" stroke-width="3.7" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M45,52 H63" fill="none" stroke="#FFFFFF" stroke-width="3.7" stroke-linecap="round"/>
+</svg>

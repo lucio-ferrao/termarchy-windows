@@ -20,8 +20,9 @@ const Allocator = std.mem.Allocator;
 const Sha256 = std.crypto.hash.sha2.Sha256;
 const log = std.log.scoped(.update_github_releases);
 
-pub const latest_stable_api_url = "https://api.github.com/repos/amanthanvi/noctty/releases/latest";
-pub const releases_url = "https://github.com/amanthanvi/noctty/releases";
+// Termarchy: this fork's releases, not the upstream Noctty's.
+pub const latest_stable_api_url = "https://api.github.com/repos/lucio-ferrao/termarchy-windows/releases/latest";
+pub const releases_url = "https://github.com/lucio-ferrao/termarchy-windows/releases";
 pub const windows_checksums_asset_name_legacy = "SHA256SUMS.txt";
 // Microsoft PE/COFF Machine values, mirrored by
 // scripts/windows-architecture.ps1.
