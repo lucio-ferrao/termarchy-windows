@@ -418,7 +418,7 @@ function Startup-Fingerprint {
 # from): names, value names, kinds and data, hashed. Nothing is printed.
 function Aumid-Fingerprint {
     $parent='HKCU:\Software\Classes\AppUserModelId'
-    $keys=@(Get-ChildItem -LiteralPath $parent -ErrorAction SilentlyContinue | Where-Object { $_.PSChildName -like 'io.github.amanthanvi.noctty*' } | Sort-Object PSChildName)
+    $keys=@(Get-ChildItem -LiteralPath $parent -ErrorAction SilentlyContinue | Where-Object { $_.PSChildName -like 'io.github.lucioferrao.termarchy*' } | Sort-Object PSChildName)
     $text=foreach($k in $keys) {
         $k.PSChildName
         foreach($n in @($k.GetValueNames() | Sort-Object)) { '{0}={1}:{2}' -f $n,$k.GetValueKind($n),(@($k.GetValue($n,$null,'DoNotExpandEnvironmentNames')) -join ',') }

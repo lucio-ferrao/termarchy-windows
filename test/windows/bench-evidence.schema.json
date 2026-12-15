@@ -17,7 +17,7 @@
   ],
   "properties": {
     "schema_version": {
-      "const": "io.github.amanthanvi.noctty.bench-evidence.v1"
+      "const": "io.github.lucioferrao.termarchy.bench-evidence.v1"
     },
     "generated_at": {
       "type": "string",

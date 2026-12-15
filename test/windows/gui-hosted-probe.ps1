@@ -1444,7 +1444,7 @@ $rows = foreach ($pair in __IDENTITIES__) {
 '@
     $powershell = Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe'
     # Locally only the measurement identity is read: the product identity's setting and history are the maintainer's.
-    $identities = $(if (Test-ProbeHosted) { "@(@('product', 'io.github.amanthanvi.noctty'), @('measure', 'io.github.amanthanvi.noctty.measure'))" } else { "@(,@('measure', 'io.github.amanthanvi.noctty.measure'))" })
+    $identities = $(if (Test-ProbeHosted) { "@(@('product', 'io.github.lucioferrao.termarchy'), @('measure', 'io.github.lucioferrao.termarchy.measure'))" } else { "@(,@('measure', 'io.github.lucioferrao.termarchy.measure'))" })
     $script = $script.Replace('__IDENTITIES__', $identities)
     $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($script))
     $outPath = Join-Path $script:RunRoot ("toast-" + [guid]::NewGuid().ToString('N') + '.json')

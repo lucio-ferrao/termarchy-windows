@@ -717,10 +717,10 @@ try {
         . ([scriptblock]::Create((Get-WorkingSetFunction 'Read-WorkingSetPlainFile')))
         $wsFixtureHead = '1234567890123456789012345678901234567890'
         $wsFixtureOriginal = [Text.Encoding]::UTF8.GetBytes(("const std = @import(`"std`");`n" +
-                "const aumid_wide = std.unicode.utf8ToUtf16LeStringLiteral(`"io.github.amanthanvi.noctty`");`n" +
-                "pub const aumid_utf8 = `"io.github.amanthanvi.noctty`";`n" +
+                "const aumid_wide = std.unicode.utf8ToUtf16LeStringLiteral(`"io.github.lucioferrao.termarchy`");`n" +
+                "pub const aumid_utf8 = `"io.github.lucioferrao.termarchy`";`n" +
                 "pub fn registerAumidDisplayName(alloc: std.mem.Allocator, portable: bool) void {`n    _ = alloc;`n    _ = portable;`n}`n"))
-        $wsFixtureNotifier = [Text.Encoding]::UTF8.GetBytes('const aumid_utf16 = std.unicode.utf8ToUtf16LeStringLiteral("io.github.amanthanvi.noctty");' + "`n" + 'win32_toast_winrt.WinrtToast.init(core_app.alloc, aumid_utf16)' + "`n")
+        $wsFixtureNotifier = [Text.Encoding]::UTF8.GetBytes('const aumid_utf16 = std.unicode.utf8ToUtf16LeStringLiteral("io.github.lucioferrao.termarchy");' + "`n" + 'win32_toast_winrt.WinrtToast.init(core_app.alloc, aumid_utf16)' + "`n")
         $archiveStream = [IO.MemoryStream]::new()
         $zip = [IO.Compression.ZipArchive]::new($archiveStream, [IO.Compression.ZipArchiveMode]::Create, $true)
         foreach ($name in 'src/apprt/win32_aumid.zig', 'src/apprt/win32/app.zig') {
@@ -757,7 +757,7 @@ try {
         $patched = Get-InteractiveWin11MeasurePatchedBytes $wsFixtureOriginal
         [IO.File]::WriteAllBytes((Join-Path $layout.Source 'src\apprt\win32_aumid.zig'), $patched)
         $sourceReceipt = [ordered]@{
-            Schema = 2; Head = $wsFixtureHead; Patch = 'aumid-isolate-product-toast-v2'; NotifierAumid = 'io.github.amanthanvi.noctty'
+            Schema = 2; Head = $wsFixtureHead; Patch = 'aumid-isolate-product-toast-v2'; NotifierAumid = 'io.github.lucioferrao.termarchy'
             ArchiveSHA256 = Get-InteractiveWin11MeasureHash $wsFixtureArchive
             OriginalAumidSHA256 = Get-InteractiveWin11MeasureHash $wsFixtureOriginal; PatchedAumidSHA256 = Get-InteractiveWin11MeasureHash $patched
             OriginalNotifierSHA256 = Get-InteractiveWin11MeasureHash $wsFixtureNotifier; MeasuredNotifierSHA256 = Get-InteractiveWin11MeasureHash $wsFixtureNotifier
@@ -769,7 +769,7 @@ try {
         $receipt = [ordered]@{
             Schema = 3; State = 'complete'; Head = $wsFixtureHead; RepoRoot = $layout.Repo
             BuildArguments = (Get-InteractiveWin11MeasureBuildArguments 'ReleaseFast') -join ' '
-            Aumid = 'io.github.amanthanvi.noctty.measure'; Patch = $sourceReceipt.Patch; NotifierAumid = $sourceReceipt.NotifierAumid
+            Aumid = 'io.github.lucioferrao.termarchy.measure'; Patch = $sourceReceipt.Patch; NotifierAumid = $sourceReceipt.NotifierAumid
             ArchiveSHA256 = $sourceReceipt.ArchiveSHA256; OriginalAumidSHA256 = $sourceReceipt.OriginalAumidSHA256
             PatchedAumidSHA256 = $sourceReceipt.PatchedAumidSHA256; OriginalNotifierSHA256 = $sourceReceipt.OriginalNotifierSHA256
             MeasuredNotifierSHA256 = $sourceReceipt.MeasuredNotifierSHA256

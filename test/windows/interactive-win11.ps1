@@ -366,8 +366,8 @@ Assert-InteractiveWin11ExeExists -ExePath $conptyExe
 Remove-Item -LiteralPath $conptyScratch -Recurse -Force -ErrorAction SilentlyContinue
 
 $env:NOCTTY_INTERACTIVE_MEASURE_AUMID = '1'
-Assert-Equal (Get-InteractiveWin11ProcessAumid) 'io.github.amanthanvi.noctty.measure' 'measurement process identity should follow the executable'
-Assert-Equal (Get-InteractiveWin11ToastAumid) 'io.github.amanthanvi.noctty' 'measurement mode must retain the product notifier gate'
+Assert-Equal (Get-InteractiveWin11ProcessAumid) 'io.github.lucioferrao.termarchy.measure' 'measurement process identity should follow the executable'
+Assert-Equal (Get-InteractiveWin11ToastAumid) 'io.github.lucioferrao.termarchy' 'measurement mode must retain the product notifier gate'
 $measureExe = Get-InteractiveWin11ExePath -RepoRoot $repoRoot
 Assert-Equal $measureExe (Get-InteractiveWin11MeasureExePath $repoRoot) 'measurement mode should route the executable'
 Assert-True (Test-InteractiveWin11SamePath (Get-InteractiveWin11MeasureRepoForExe $measureExe) $repoRoot) 'raw measurement executable should recover its repository'
@@ -446,8 +446,8 @@ try {
     foreach ($entry in $savedRoutingEnvironment.GetEnumerator()) { [Environment]::SetEnvironmentVariable($entry.Key, $entry.Value, 'Process') }
 }
 $env:NOCTTY_INTERACTIVE_MEASURE_AUMID = $null
-Assert-Equal (Get-InteractiveWin11ProcessAumid) 'io.github.amanthanvi.noctty' 'standalone normal mode should retain product process identity'
-Assert-Equal (Get-InteractiveWin11ToastAumid) 'io.github.amanthanvi.noctty' 'standalone normal mode should retain product notifier identity'
+Assert-Equal (Get-InteractiveWin11ProcessAumid) 'io.github.lucioferrao.termarchy' 'standalone normal mode should retain product process identity'
+Assert-Equal (Get-InteractiveWin11ToastAumid) 'io.github.lucioferrao.termarchy' 'standalone normal mode should retain product notifier identity'
 Write-Host 'interactive-win11 helper tests: PASS'
 } finally {
     $env:NOCTTY_INTERACTIVE_MEASURE_AUMID = $savedMeasureAumid

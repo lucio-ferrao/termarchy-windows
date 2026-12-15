@@ -4,7 +4,7 @@
 ; existing installs upgrade in-place instead of installing side-by-side.
 ; Do not "fix" this to the new brand.
 #define AppId "io.github.amanthanvi.winghostty"
-#define AppUserModelId "io.github.amanthanvi.noctty"
+#define AppUserModelId "io.github.lucioferrao.termarchy"
 #ifndef MyAppVersion
   #define MyAppVersion "0.0.0-dev"
 #endif
@@ -110,9 +110,9 @@ Type: files; Name: "{autodesktop}\winghostty.lnk"
 ; AppUserModelToastActivatorCLSID is the toast activator registered under
 ; [Registry] below (src/apprt/win32_toast_activator.zig, clsid_text): Action
 ; Center hands a click on a noctty toast to that class.
-Name: "{group}\noctty"; Filename: "{app}\termarchy.exe"; AppUserModelID: "{#AppUserModelId}"; AppUserModelToastActivatorCLSID: "3E21F05E-C82D-4E45-AA7D-2EC361AD6C3E"
+Name: "{group}\noctty"; Filename: "{app}\termarchy.exe"; AppUserModelID: "{#AppUserModelId}"; AppUserModelToastActivatorCLSID: "E4F208EA-29B9-4465-AAF4-7EBDEAE21DFF"
 Name: "{group}\Uninstall noctty"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\noctty"; Filename: "{app}\termarchy.exe"; Tasks: desktopicon; AppUserModelID: "{#AppUserModelId}"; AppUserModelToastActivatorCLSID: "3E21F05E-C82D-4E45-AA7D-2EC361AD6C3E"
+Name: "{autodesktop}\noctty"; Filename: "{app}\termarchy.exe"; Tasks: desktopicon; AppUserModelID: "{#AppUserModelId}"; AppUserModelToastActivatorCLSID: "E4F208EA-29B9-4465-AAF4-7EBDEAE21DFF"
 
 [Registry]
 Root: HKLM; Subkey: "Software\Classes\CLSID\{{33368C6F-D328-410C-B225-26DC9F12C728}"; ValueType: string; ValueName: ""; ValueData: "noctty Terminal Handoff"; Flags: uninsdeletekey
@@ -128,8 +128,8 @@ Root: HKLM; Subkey: "Software\Classes\CLSID\{{1D349824-21FB-46C7-ACF3-746EDC991D
 ; class; a running installed copy registers it itself. The per-user
 ; CustomActivator value that points the AUMID here is written by the app
 ; (win32_aumid.zig) and removed at uninstall (CurUninstallStepChanged).
-Root: HKA; Subkey: "Software\Classes\CLSID\{{3E21F05E-C82D-4E45-AA7D-2EC361AD6C3E}"; ValueType: string; ValueName: ""; ValueData: "noctty Toast Activator"; Flags: uninsdeletekey
-Root: HKA; Subkey: "Software\Classes\CLSID\{{3E21F05E-C82D-4E45-AA7D-2EC361AD6C3E}\LocalServer32"; ValueType: string; ValueName: ""; ValueData: """{app}\termarchy.exe"" -ToastActivated"
+Root: HKA; Subkey: "Software\Classes\CLSID\{{E4F208EA-29B9-4465-AAF4-7EBDEAE21DFF}"; ValueType: string; ValueName: ""; ValueData: "noctty Toast Activator"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\CLSID\{{E4F208EA-29B9-4465-AAF4-7EBDEAE21DFF}\LocalServer32"; ValueType: string; ValueName: ""; ValueData: """{app}\termarchy.exe"" -ToastActivated"
 
 Root: HKA; Subkey: "Software\Classes\Directory\shell\noctty"; ValueType: string; ValueName: ""; ValueData: "Open noctty here"; Flags: uninsdeletevalue uninsdeletekeyifempty
 Root: HKA; Subkey: "Software\Classes\Directory\shell\noctty"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\termarchy.exe"; Flags: uninsdeletevalue uninsdeletekeyifempty
@@ -218,7 +218,7 @@ var
   Registered: String;
 begin
   if RegQueryStringValue(HKCU, 'Software\Classes\AppUserModelId\{#AppUserModelId}', 'CustomActivator', Registered) and
-    (CompareText(Registered, '{3E21F05E-C82D-4E45-AA7D-2EC361AD6C3E}') = 0) then
+    (CompareText(Registered, '{E4F208EA-29B9-4465-AAF4-7EBDEAE21DFF}') = 0) then
     RegDeleteValue(HKCU, 'Software\Classes\AppUserModelId\{#AppUserModelId}', 'CustomActivator');
 end;
 

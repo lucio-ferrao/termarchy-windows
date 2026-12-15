@@ -53,9 +53,9 @@ const ForwardedArgIterator = struct {
 
 fn defaultIpcNamespace() []const u8 {
     return if (builtin.mode == .debug)
-        "io.github.amanthanvi.noctty-debug"
+        "io.github.lucioferrao.termarchy-debug"
     else
-        "io.github.amanthanvi.noctty";
+        "io.github.lucioferrao.termarchy";
 }
 
 fn sanitizeIpcNamespace(alloc: Allocator, raw: ?[]const u8) ![]const u8 {

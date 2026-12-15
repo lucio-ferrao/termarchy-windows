@@ -40,7 +40,7 @@ const BOOL = win32_types.BOOL;
 /// The activator's CLSID. `dist/windows/noctty.iss` registers the same value
 /// (the test "installer toast activator CLSID matches the runtime" holds the
 /// two together).
-pub const clsid_text = "{3E21F05E-C82D-4E45-AA7D-2EC361AD6C3E}";
+pub const clsid_text = "{E4F208EA-29B9-4465-AAF4-7EBDEAE21DFF}";
 pub const CLSID_NOCTTY_TOAST_ACTIVATOR = GUID.parse(clsid_text);
 pub const IID_INotificationActivationCallback = GUID.parse("{53E31837-6600-4A81-9395-75CFFE746F94}");
 const IID_IClassFactory = GUID.parse("{00000001-0000-0000-C000-000000000046}");
@@ -416,7 +416,7 @@ test "toast activator Activate hands the launch string to the bound sink only" {
     try std.testing.expectEqual(com.E_NOINTERFACE, factory.vtbl.CreateInstance(&factory, null, &IID_IClassFactory, &unknown));
     try std.testing.expectEqual(CLASS_E_NOAGGREGATION, factory.vtbl.CreateInstance(&factory, @ptrCast(&factory), &com.IID_IUnknown, &unknown));
 
-    const aumid = std.unicode.utf8ToUtf16LeStringLiteral("io.github.amanthanvi.noctty");
+    const aumid = std.unicode.utf8ToUtf16LeStringLiteral("io.github.lucioferrao.termarchy");
     const launch = std.unicode.utf8ToUtf16LeStringLiteral("wgh://activate?surface=7&pid=12&action=focus");
     try std.testing.expectEqual(com.S_OK, cb.vtbl.Activate(cb, aumid, launch, null, 0));
     try std.testing.expectEqual(com.S_OK, cb.vtbl.Activate(cb, aumid, null, null, 0));

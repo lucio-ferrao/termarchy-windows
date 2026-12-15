@@ -1732,7 +1732,7 @@ title: ?[:0]const u8 = null,
 /// `noctty +new-window` will only target processes launched with the same
 /// `class` value.
 ///
-/// The default is `io.github.amanthanvi.noctty`.
+/// The default is `io.github.lucioferrao.termarchy`.
 class: ?[:0]const u8 = null,
 
 /// If `true`, noctty will prefer reusing an existing instance namespace and

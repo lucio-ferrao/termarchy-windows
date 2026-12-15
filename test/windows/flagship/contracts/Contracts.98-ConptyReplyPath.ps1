@@ -557,7 +557,7 @@ $replyPathMutations = @(
     @{ Name = 'round 2b: clipboard writes allowed'; Old = '--clipboard-write=deny --clipboard-read=deny -e "{3}" {4} {5} {6}'; New = '--clipboard-read=deny -e "{3}" {4} {5} {6}' }
     @{ Name = 'round 2b: clipboard reads allowed'; Old = '--clipboard-read=deny -e "{3}" {4}'' -f'; New = '-e "{3}" {4}'' -f' }
     @{ Name = 'round 2b: links in the run not checked'; Old = 'if(-not $keysDeleted -or $links.Count -gt 0 -or ($guardsRead'; New = 'if(-not $keysDeleted -or ($guardsRead' }
-    @{ Name = 'Opus r2 N1: the AUMID fingerprint matches no key'; PinOnly = $true; Old = 'Where-Object { $_.PSChildName -like ''io.github.amanthanvi.noctty*'' }'; New = 'Where-Object { $_.PSChildName -like ''no-such-key*'' }' }
+    @{ Name = 'Opus r2 N1: the AUMID fingerprint matches no key'; PinOnly = $true; Old = 'Where-Object { $_.PSChildName -like ''io.github.lucioferrao.termarchy*'' }'; New = 'Where-Object { $_.PSChildName -like ''no-such-key*'' }' }
     @{ Name = 'Opus r2 N2: the startup-ledger path changed'; PinOnly = $true; Old = '''noctty\startup-attempts.json'''; New = '''noctty\no-such-ledger.json''' }
     @{ Name = 'Opus r2 N3: the clipboard read after the run fed the one before'; Old = '$clipboardAfter=[ReplyPath]::GetClipboardSequenceNumber()'; New = '$clipboardAfter=$clipboardBefore' }
     @{ Name = 'Opus r2 N4: an incomplete run exits 0 in the outer'; Old = 'or a positive control failed); see $(Join-Path $Run ''results.md'')."; exit 1 }'; New = 'or a positive control failed); see $(Join-Path $Run ''results.md'')."; exit 0 }' }

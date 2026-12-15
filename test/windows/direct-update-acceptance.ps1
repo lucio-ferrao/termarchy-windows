@@ -548,7 +548,7 @@ if (-not $Driver) {
     Assert-NewRun $Run
     if([HiddenWin]::CurrentDesktopName() -cne 'Default'){throw 'Controller must observe the Default desktop'}
     if (-not $ephemeral) {
-        $key=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Software\Classes\AppUserModelId\io.github.amanthanvi.noctty',$false)
+        $key=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Software\Classes\AppUserModelId\io.github.lucioferrao.termarchy',$false)
         if ($null -eq $key) { throw 'Product AUMID registration is absent; refusing a portable registration write' }
         $key.Dispose()
         . (Join-Path $PSScriptRoot 'hidden-win11-local-lib.ps1')

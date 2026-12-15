@@ -34,7 +34,7 @@
 //!      per install, so a bare copy of the exe writing its own path
 //!      would strip the icon from every other noctty on the machine.
 //!
-//! The AUMID string `io.github.amanthanvi.noctty` lives in a namespace
+//! The AUMID string `io.github.lucioferrao.termarchy` lives in a namespace
 //! we own (matching the instance/bundle id) rather than any
 //! Ghostty-owned reverse-DNS prefix, so it cannot collide with — or
 //! imply affiliation with — an upstream Ghostty install.
@@ -72,8 +72,8 @@ const REG_SZ: DWORD = 1;
 const REG_DWORD: DWORD = consts.REG_DWORD;
 const ERROR_SUCCESS: i32 = consts.ERROR_SUCCESS;
 
-const aumid_wide: [*:0]const u16 = std.unicode.utf8ToUtf16LeStringLiteral("io.github.amanthanvi.noctty");
-pub const aumid_utf8 = "io.github.amanthanvi.noctty";
+const aumid_wide: [*:0]const u16 = std.unicode.utf8ToUtf16LeStringLiteral("io.github.lucioferrao.termarchy");
+pub const aumid_utf8 = "io.github.lucioferrao.termarchy";
 
 /// Set the AUMID for the current process. Must run before any HWND is
 /// created; Windows copies the identity into the process's taskbar-
@@ -345,7 +345,7 @@ test "aumid icon uri is absent when the sibling icon is missing" {
 
 test "aumid string shape" {
     const testing = std.testing;
-    try testing.expectEqualStrings("io.github.amanthanvi.noctty", aumid_utf8);
+    try testing.expectEqualStrings("io.github.lucioferrao.termarchy", aumid_utf8);
 }
 
 const TestRegistry = struct {

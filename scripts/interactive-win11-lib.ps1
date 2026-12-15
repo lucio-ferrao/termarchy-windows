@@ -523,8 +523,8 @@ function Test-InteractiveWin11MeasureMode {
 }
 
 function Get-InteractiveWin11ProcessAumid {
-    if (Test-InteractiveWin11MeasureMode) { return 'io.github.amanthanvi.noctty.measure' }
-    return 'io.github.amanthanvi.noctty'
+    if (Test-InteractiveWin11MeasureMode) { return 'io.github.lucioferrao.termarchy.measure' }
+    return 'io.github.lucioferrao.termarchy'
 }
 
 function Get-InteractiveWin11ToastAumid {
@@ -532,7 +532,7 @@ function Get-InteractiveWin11ToastAumid {
     # when the process/jump-list identity is isolated. Keep the release gate's
     # product notifier and product notification setting; do not substitute a
     # potentially unregistered measurement notifier or accept its fallback.
-    return 'io.github.amanthanvi.noctty'
+    return 'io.github.lucioferrao.termarchy'
 }
 
 function Get-InteractiveWin11MeasureRepoForExe {

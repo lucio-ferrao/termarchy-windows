@@ -45,8 +45,8 @@ $layout = Get-InteractiveWin11MeasureLayout $fixtureRoot -Head $script:measureCo
 $script:measureContractDirty = $false
 $script:measureContractOriginal = [Text.Encoding]::UTF8.GetBytes(@'
 const std = @import("std");
-const aumid_wide = std.unicode.utf8ToUtf16LeStringLiteral("io.github.amanthanvi.noctty");
-pub const aumid_utf8 = "io.github.amanthanvi.noctty";
+const aumid_wide = std.unicode.utf8ToUtf16LeStringLiteral("io.github.lucioferrao.termarchy");
+pub const aumid_utf8 = "io.github.lucioferrao.termarchy";
 pub fn registerAumidDisplayName(alloc: std.mem.Allocator, portable: bool) void {
     _ = alloc;
     _ = portable;
@@ -54,7 +54,7 @@ pub fn registerAumidDisplayName(alloc: std.mem.Allocator, portable: bool) void {
 '@.Replace("`r`n", "`n"))
 $originalPath = Join-Path $fixtureRoot 'src\apprt\win32_aumid.zig'
 [IO.File]::WriteAllBytes($originalPath, $script:measureContractOriginal)
-$script:measureContractNotifier = [Text.Encoding]::UTF8.GetBytes('const aumid_utf16 = std.unicode.utf8ToUtf16LeStringLiteral("io.github.amanthanvi.noctty");' + "`n" + 'win32_toast_winrt.WinrtToast.init(core_app.alloc, aumid_utf16)' + "`n")
+$script:measureContractNotifier = [Text.Encoding]::UTF8.GetBytes('const aumid_utf16 = std.unicode.utf8ToUtf16LeStringLiteral("io.github.lucioferrao.termarchy");' + "`n" + 'win32_toast_winrt.WinrtToast.init(core_app.alloc, aumid_utf16)' + "`n")
 $originalNotifierPath = Join-Path $fixtureRoot 'src\apprt\win32\app.zig'
 [IO.File]::WriteAllBytes($originalNotifierPath, $script:measureContractNotifier)
 $archiveStream = New-Object IO.MemoryStream
@@ -89,7 +89,7 @@ $measuredNotifierPath = Join-Path $layout.Source 'src\apprt\win32\app.zig'
 Assert-InteractiveWin11MeasureProductNotifierSource $script:measureContractNotifier
 $sourceReceipt = [ordered]@{
     Schema = 2; Head = $script:measureContractHead; Patch = 'aumid-isolate-product-toast-v2'
-    NotifierAumid = 'io.github.amanthanvi.noctty'
+    NotifierAumid = 'io.github.lucioferrao.termarchy'
     ArchiveSHA256 = Get-InteractiveWin11MeasureHash $script:measureContractArchive
     OriginalAumidSHA256 = Get-InteractiveWin11MeasureHash $script:measureContractOriginal
     PatchedAumidSHA256 = Get-InteractiveWin11MeasureHash $patched
@@ -107,7 +107,7 @@ if ($measureBuildArguments -cne '-Demit-exe=true -Dcustom-shaders=true -Doptimiz
 $buildReceipt = [ordered]@{
     Schema = 3; State = 'complete'; Head = $script:measureContractHead; RepoRoot = $layout.Repo
     BuildArguments = $measureBuildArguments
-    Patch = $sourceReceipt.Patch; Aumid = 'io.github.amanthanvi.noctty.measure'
+    Patch = $sourceReceipt.Patch; Aumid = 'io.github.lucioferrao.termarchy.measure'
     NotifierAumid = $sourceReceipt.NotifierAumid
     ArchiveSHA256 = $sourceReceipt.ArchiveSHA256
     OriginalAumidSHA256 = $sourceReceipt.OriginalAumidSHA256
@@ -179,7 +179,7 @@ $withoutReturn = [Text.Encoding]::UTF8.GetBytes($patchedText.Replace("    if (tr
 [IO.File]::WriteAllBytes($measuredSourcePath, $withoutReturn)
 Assert-MeasureContractRejected 'measurement constants without registration suppression' { Assert-MeasureFixture }
 [IO.File]::WriteAllBytes($measuredSourcePath, $patched)
-[IO.File]::WriteAllBytes($measuredNotifierPath, [Text.Encoding]::UTF8.GetBytes(([Text.Encoding]::UTF8.GetString($script:measureContractNotifier)).Replace('io.github.amanthanvi.noctty', 'io.github.amanthanvi.noctty.measure')))
+[IO.File]::WriteAllBytes($measuredNotifierPath, [Text.Encoding]::UTF8.GetBytes(([Text.Encoding]::UTF8.GetString($script:measureContractNotifier)).Replace('io.github.lucioferrao.termarchy', 'io.github.lucioferrao.termarchy.measure')))
 Assert-MeasureContractRejected 'measurement notifier replacing the product notifier' { Assert-MeasureFixture }
 [IO.File]::WriteAllBytes($measuredNotifierPath, $script:measureContractNotifier)
 $buildReceipt.MeasuredNotifierSHA256 = '0000000000000000000000000000000000000000000000000000000000000000'
@@ -240,10 +240,10 @@ $buildReceipt.State = 'building'
 [IO.File]::WriteAllText($layout.Receipt, ($buildReceipt | ConvertTo-Json))
 Assert-MeasureContractRejected 'incomplete build' { Assert-MeasureFixture }
 $buildReceipt.State = 'complete'
-$buildReceipt.Aumid = 'io.github.amanthanvi.noctty'
+$buildReceipt.Aumid = 'io.github.lucioferrao.termarchy'
 [IO.File]::WriteAllText($layout.Receipt, ($buildReceipt | ConvertTo-Json))
 Assert-MeasureContractRejected 'product identity receipt' { Assert-MeasureFixture }
-$buildReceipt.Aumid = 'io.github.amanthanvi.noctty.measure'
+$buildReceipt.Aumid = 'io.github.lucioferrao.termarchy.measure'
 $buildReceipt.BuildArguments = '-Demit-exe=true -Doptimize=Debug'
 [IO.File]::WriteAllText($layout.Receipt, ($buildReceipt | ConvertTo-Json))
 Assert-MeasureContractRejected 'build without custom shaders' { Assert-MeasureFixture }
