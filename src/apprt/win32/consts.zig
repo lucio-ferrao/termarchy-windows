@@ -225,6 +225,8 @@ pub const WM_WINHOSTTY_RENDERER_SWITCHED = WM_APP + 17;
 pub const WM_WINHOSTTY_TAB_MOVE = WM_APP + 18;
 /// Termarchy: open the skiff session clicked in the window's column (`skiff.openPending`).
 pub const WM_TERMARCHY_SKIFF_OPEN = WM_APP + 19;
+/// Termarchy: a browser window's page has a new title (`browser.zig`).
+pub const WM_TERMARCHY_BROWSER_TITLE = WM_APP + 20;
 
 pub const PM_NOREMOVE: UINT = 0x0000;
 pub const PM_REMOVE: UINT = 0x0001;

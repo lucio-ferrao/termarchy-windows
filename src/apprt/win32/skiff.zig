@@ -5,10 +5,12 @@
 //! paints it, a line per session with its agent's state, under the session's space; a click
 //! opens the session in a new tab of that window (`ssh -t <host> skiff open <name>`). The
 //! host is `TERMARCHY_SKIFF_HOST` from the environment, `corsair` when it is not set, and an
-//! empty value turns the column off.
+//! empty value turns the column off. Under the sessions, the same host's browser tabs
+//! (`browser.zig`), each opened in a window of its own.
 
 const std = @import("std");
 const builtin = @import("builtin");
+const browser = @import("browser.zig");
 const win32 = @import("../win32.zig");
 const c = @import("consts.zig");
 const gdi = @import("gdi.zig");
@@ -188,6 +190,8 @@ fn startWorker() void {
     shared.started = true;
     unlock();
     if (started) return;
+    var host_buf: [256]u8 = undefined;
+    if (skiffHost(&host_buf)) |host| browser.start(host, &repaintColumns);
     const thread = std.Thread.spawn(.{}, workerMain, .{}) catch |err| {
         log.warn("skiff worker did not start err={}", .{err});
         return;
@@ -252,15 +256,36 @@ fn sshExecutable(alloc: std.mem.Allocator) ![]u8 {
     return try alloc.dupe(u8, fallback);
 }
 
-/// A painted line: a space's heading, or a session (its index in the list).
+/// A painted line: a space's heading, a session (its index in the list), a browser tab (its
+/// index in `browser.lockTabs`), or why there are no sessions yet.
 const Line = union(enum) {
     heading: []const u8,
     session: usize,
+    tab: usize,
+    notice: []const u8,
 };
 
 /// The lines in the order skiff lists them: sessions without a space first, then each space
-/// under its heading, in the order the spaces first appear. Folded spaces show only the heading.
-fn lines(snapshot: Snapshot, out: []Line) usize {
+/// under its heading, in the order the spaces first appear (folded spaces show only the
+/// heading); then the browser's tabs under "Browser".
+fn lines(maybe_snapshot: ?Snapshot, tab_count: usize, out: []Line) usize {
+    var count = sessionLines(maybe_snapshot, out);
+    if (tab_count == 0 or count == out.len) return count;
+    out[count] = .{ .heading = "Browser" };
+    count += 1;
+    for (0..tab_count) |index| {
+        if (count == out.len) return count;
+        out[count] = .{ .tab = index };
+        count += 1;
+    }
+    return count;
+}
+
+fn sessionLines(maybe_snapshot: ?Snapshot, out: []Line) usize {
+    const snapshot = maybe_snapshot orelse {
+        out[0] = .{ .notice = "Connecting to skiff…" };
+        return 1;
+    };
     var count: usize = 0;
     for (snapshot.sessions, 0..) |session, index| {
         if (session.space != null) continue;
@@ -319,16 +344,13 @@ fn paint(column: HWND) void {
     const row = scaled(column, row_height_96);
     const heading = scaled(column, heading_height_96);
     const pad = scaled(column, 10);
-    const parsed = shared.parsed orelse {
-        _ = sys.SetTextColor(hdc, dim_color);
-        var rect: RECT = .{ .left = pad, .top = pad, .right = client.right - pad, .bottom = pad + row };
-        drawText(hdc, "Connecting to skiff…", &rect);
-        return;
-    };
+    const snapshot: ?Snapshot = if (shared.parsed) |p| p.value else null;
+    const pages = browser.lockTabs();
+    defer browser.unlockTabs();
     var buf: [256]Line = undefined;
-    const count = lines(parsed.value, &buf);
+    const count = lines(snapshot, pages.len, &buf);
     var y: i32 = pad;
-    const hovered = hoveredLine(column);
+    const hovered = hoveredLine(column, pages.len);
     for (buf[0..count], 0..) |line, index| {
         switch (line) {
             .heading => |space| {
@@ -337,8 +359,22 @@ fn paint(column: HWND) void {
                 drawText(hdc, space, &rect);
                 y += heading;
             },
+            .notice => |text| {
+                _ = sys.SetTextColor(hdc, dim_color);
+                var rect: RECT = .{ .left = pad, .top = y, .right = client.right - pad, .bottom = y + row };
+                drawText(hdc, text, &rect);
+                y += row;
+            },
+            .tab => |at| {
+                const page = pages[at];
+                if (hovered == index) gdi.fillSolidRect(hdc, .{ .left = 0, .top = y, .right = client.right, .bottom = y + row }, hover_color);
+                _ = sys.SetTextColor(hdc, text_color);
+                var rect: RECT = .{ .left = pad + scaled(column, 16), .top = y, .right = client.right - pad, .bottom = y + row };
+                drawText(hdc, if (page.title.len > 0) page.title else page.url, &rect);
+                y += row;
+            },
             .session => |at| {
-                const session = parsed.value.sessions[at];
+                const session = snapshot.?.sessions[at];
                 if (hovered == index) gdi.fillSolidRect(hdc, .{ .left = 0, .top = y, .right = client.right, .bottom = y + row }, hover_color);
                 const dot = scaled(column, 8);
                 if (stateColor(session.state)) |color| {
@@ -353,7 +389,7 @@ fn paint(column: HWND) void {
         }
         if (y > client.bottom) break;
     }
-    if (!shared.live) {
+    if (!shared.live and snapshot != null) {
         _ = sys.SetTextColor(hdc, dim_color);
         var rect: RECT = .{ .left = pad, .top = client.bottom - row - pad, .right = client.right - pad, .bottom = client.bottom - pad };
         drawText(hdc, "skiff: reconnecting…", &rect);
@@ -371,23 +407,23 @@ fn drawText(hdc: win32.HDC, text: []const u8, rect: *RECT) void {
 var hover_column: ?HWND = null;
 var hover_y: i32 = -1;
 
-fn hoveredLine(column: HWND) ?usize {
+fn hoveredLine(column: HWND, tab_count: usize) ?usize {
     if (hover_column != column or hover_y < 0) return null;
-    return lineAt(column, hover_y);
+    return lineAt(column, hover_y, tab_count);
 }
 
-/// Which painted line is at `y` in `column`; call with the mutex held.
-fn lineAt(column: HWND, y: i32) ?usize {
-    const parsed = shared.parsed orelse return null;
+/// Which painted line is at `y` in `column`; call with the mutex and the tabs held.
+fn lineAt(column: HWND, y: i32, tab_count: usize) ?usize {
+    const snapshot: ?Snapshot = if (shared.parsed) |p| p.value else null;
     var buf: [256]Line = undefined;
-    const count = lines(parsed.value, &buf);
+    const count = lines(snapshot, tab_count, &buf);
     const row = scaled(column, row_height_96);
     const heading = scaled(column, heading_height_96);
     var top: i32 = scaled(column, 10);
     for (buf[0..count], 0..) |line, index| {
         const height = switch (line) {
             .heading => heading,
-            .session => row,
+            .session, .tab, .notice => row,
         };
         if (y >= top and y < top + height) return index;
         top += height;
@@ -398,15 +434,34 @@ fn lineAt(column: HWND, y: i32) ?usize {
 fn click(column: HWND, y: i32) void {
     lock();
     defer unlock();
-    const parsed = shared.parsed orelse return;
-    const index = lineAt(column, y) orelse return;
+    const snapshot: ?Snapshot = if (shared.parsed) |p| p.value else null;
+    const pages = browser.lockTabs();
+    const index = lineAt(column, y, pages.len) orelse return browser.unlockTabs();
     var buf: [256]Line = undefined;
-    const count = lines(parsed.value, &buf);
-    if (index >= count) return;
+    const count = lines(snapshot, pages.len, &buf);
+    if (index >= count) return browser.unlockTabs();
     switch (buf[index]) {
-        .heading => return,
+        .heading, .notice => return browser.unlockTabs(),
+        .tab => |at| {
+            // Copied: the tab list may change once unlocked, and opening the window runs its
+            // messages, whose painting takes the locks.
+            var id_buf: [64]u8 = undefined;
+            var title_buf: [256]u8 = undefined;
+            const page = pages[at];
+            const id_len = @min(page.id.len, id_buf.len);
+            const title = if (page.title.len > 0) page.title else page.url;
+            const title_len = @min(title.len, title_buf.len);
+            @memcpy(id_buf[0..id_len], page.id[0..id_len]);
+            @memcpy(title_buf[0..title_len], title[0..title_len]);
+            browser.unlockTabs();
+            unlock();
+            defer lock();
+            browser.open(.{ .id = id_buf[0..id_len], .title = title_buf[0..title_len] });
+            return;
+        },
         .session => |at| {
-            const name = parsed.value.sessions[at].name;
+            browser.unlockTabs();
+            const name = snapshot.?.sessions[at].name;
             if (name.len > shared.pending_open.len) return;
             @memcpy(shared.pending_open[0..name.len], name);
             shared.pending_len = name.len;
