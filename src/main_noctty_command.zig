@@ -223,6 +223,9 @@ extern "kernel32" fn CreateFileW(name: [*:0]const u16, access: u32, share: u32, 
 extern "kernel32" fn WaitNamedPipeW(name: [*:0]const u16, timeout: u32) callconv(.winapi) win32_types.BOOL;
 extern "kernel32" fn ReadConsoleInputW(input: w.HANDLE, records: [*]INPUT_RECORD, len: u32, read: *u32) callconv(.winapi) win32_types.BOOL;
 extern "kernel32" fn SetConsoleMode(handle: w.HANDLE, mode: u32) callconv(.winapi) win32_types.BOOL;
+extern "kernel32" fn SetConsoleOutputCP(code_page: u32) callconv(.winapi) win32_types.BOOL;
+extern "kernel32" fn SetConsoleCP(code_page: u32) callconv(.winapi) win32_types.BOOL;
+const CP_UTF8: u32 = 65001;
 extern "kernel32" fn GetConsoleScreenBufferInfo(output: w.HANDLE, info: *CONSOLE_SCREEN_BUFFER_INFO) callconv(.winapi) win32_types.BOOL;
 
 var attach_pipe_handle: w.HANDLE = undefined;
@@ -237,6 +240,9 @@ fn attach(name: []const u16) noreturn {
     attach_output = win32_sys.GetStdHandle(win32_types.STD_OUTPUT_HANDLE) orelse win32_sys.ExitProcess(1);
     _ = SetConsoleMode(input, ENABLE_WINDOW_INPUT | ENABLE_VIRTUAL_TERMINAL_INPUT);
     _ = SetConsoleMode(attach_output, ENABLE_PROCESSED_OUTPUT | ENABLE_VIRTUAL_TERMINAL_PROCESSING | DISABLE_NEWLINE_AUTO_RETURN);
+    // The server's bytes are UTF-8; the console would read them in its OEM code page (437, 850).
+    _ = SetConsoleOutputCP(CP_UTF8);
+    _ = SetConsoleCP(CP_UTF8);
     sendSize();
     const output_thread = std.Thread.spawn(.{}, attachOutput, .{}) catch win32_sys.ExitProcess(1);
     output_thread.detach();

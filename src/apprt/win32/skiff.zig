@@ -1131,6 +1131,16 @@ pub fn openPending(host: *Host) void {
     const title = title_buf[0..title_len];
 
     const alloc = std.heap.page_allocator;
+    // A session already in a tab whose program still runs goes to the front instead of opening twice.
+    const key = std.fmt.allocPrintSentinel(alloc, "skiff:{s}:{s}", .{ current.get(), name }, 0) catch return;
+    defer alloc.free(key);
+    for (host.app.registry.windows.items) |surface| {
+        const existing = surface.launch_profile_key orelse continue;
+        if (!std.mem.eql(u8, existing, key) or surface.programEnded()) continue;
+        if (Host.findTabForSurface(surface) == null) continue;
+        host.app.activateSurface(surface);
+        return;
+    }
     const quoted_name = shellQuote(alloc, name) catch return;
     defer alloc.free(quoted_name);
     const quoted_title = shellQuote(alloc, title) catch return;
@@ -1154,8 +1164,6 @@ pub fn openPending(host: *Host) void {
     defer alloc.free(dir);
     const relay = std.fs.path.joinZ(alloc, &.{ dir, "termarchy.com" }) catch return;
     defer alloc.free(relay);
-    const key = std.fmt.allocPrint(alloc, "skiff:{s}", .{name}) catch return;
-    defer alloc.free(key);
     const argv = [_][:0]const u8{ relay, "+attach", pipe };
     const profile: windows_shell.Profile = .{
         .kind = .ssh,
