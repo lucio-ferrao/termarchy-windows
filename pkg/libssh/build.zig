@@ -95,6 +95,9 @@ pub fn build(b: *std.Build) !void {
         try flags.appendSlice(b.allocator, &.{ "-std=gnu99", "-DLIBSSH_STATIC", "-fno-sanitize=undefined", "-fno-sanitize-trap=undefined" });
         if (!windows) try flags.append(b.allocator, "-D_GNU_SOURCE");
         if (windows) try flags.appendSlice(b.allocator, &.{ "-DWIN32_LEAN_AND_MEAN", "-D_CRT_SECURE_NO_WARNINGS" });
+        // Microsoft's C library exports these POSIX names only with an underscore (MSVC's linker
+        // finds the plain ones in oldnames.lib, Zig's does not); MinGW's has both.
+        if (windows) try flags.appendSlice(b.allocator, &.{ "-Dstrdup=_strdup", "-Dfdopen=_fdopen", "-Dfileno=_fileno" });
         lib.root_module.addCSourceFiles(.{ .root = upstream.path("src"), .files = srcs, .flags = flags.items });
         lib.root_module.addCSourceFiles(.{
             .root = upstream.path("src"),
