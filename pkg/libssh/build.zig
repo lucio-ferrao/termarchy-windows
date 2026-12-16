@@ -102,6 +102,12 @@ pub fn build(b: *std.Build) !void {
             .flags = flags.items,
         });
         lib.root_module.addCSourceFiles(.{ .root = b.path(""), .files = &.{"threads_none.c"}, .flags = flags.items });
+        if (windows) {
+            lib.root_module.addCSourceFiles(.{ .root = b.path(""), .files = &.{"misc_windows.c"}, .flags = flags.items });
+            lib.root_module.addIncludePath(upstream.path("src"));
+        } else {
+            lib.root_module.addCSourceFiles(.{ .root = upstream.path("src"), .files = &.{"misc.c"}, .flags = flags.items });
+        }
     }
     lib.root_module.addIncludePath(config.getOutputDir());
     lib.installHeadersDirectory(mbedcrypto.getEmittedIncludeTree(), "", .{});
@@ -127,7 +133,7 @@ const srcs: []const []const u8 = &.{
     "error.c",                 "getpass.c",                 "gzip.c",                 "hybrid_mlkem.c",
     "init.c",                  "kdf.c",                     "kex.c",                  "known_hosts.c",
     "knownhosts.c",            "legacy.c",                  "log.c",                  "match.c",
-    "messages.c",              "misc.c",                    "mlkem.c",                "options.c",
+    "messages.c",              "mlkem.c",                   "options.c",
     "packet.c",                "packet_cb.c",               "packet_crypt.c",         "pcap.c",
     "pki.c",                   "pki_context.c",             "pki_container_openssh.c", "poll.c",
     "session.c",               "scp.c",                     "socket.c",               "string.c",
