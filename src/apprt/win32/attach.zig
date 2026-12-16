@@ -1,11 +1,14 @@
 //! Termarchy: a session's tab on the shared SSH connection (`sshconn.zig`).
 //!
 //! A tab runs a process; this one is `termarchy.com +attach <pipe>` (main_noctty_command.zig),
-//! which relays its console to a named pipe that the app serves. The app joins the pipe to a
-//! channel with a terminal on the server's connection. The relay sends frames —
+//! which relays its console to two named pipes that the app serves, and the app joins them to a
+//! channel with a terminal on the server's connection. On `<pipe>` the relay sends frames —
 //! `[1][u32 length][bytes]` for what is typed, `[2][u32 4][u16 columns][u16 rows]` for the
-//! size, the first frame being the size — and gets the server's bytes raw. When the channel
-//! ends the app closes the pipe, and the relay, then the tab, end with it.
+//! size, the first frame being the size; on `<pipe>.out` it gets the server's bytes raw. One
+//! pipe per direction because Windows serializes reads and writes on a handle opened without
+//! overlapped I/O: a read waiting for typing would hold back every write of the server's bytes.
+//! When the channel ends the app disconnects `<pipe>.out`, and the relay, then the tab, end
+//! with it.
 
 const std = @import("std");
 const sshconn = @import("sshconn.zig");
@@ -19,7 +22,8 @@ extern "kernel32" fn DisconnectNamedPipe(pipe: windows.HANDLE) callconv(.winapi)
 pub const frame_data: u8 = 1;
 pub const frame_size: u8 = 2;
 
-const PIPE_ACCESS_DUPLEX: u32 = 0x00000003;
+const PIPE_ACCESS_INBOUND: u32 = 0x00000001;
+const PIPE_ACCESS_OUTBOUND: u32 = 0x00000002;
 const FILE_FLAG_FIRST_PIPE_INSTANCE: u32 = 0x00080000;
 const PIPE_TYPE_BYTE: u32 = 0x00000000;
 const PIPE_READMODE_BYTE: u32 = 0x00000000;
@@ -28,30 +32,41 @@ const PIPE_REJECT_REMOTE_CLIENTS: u32 = 0x00000008;
 
 var counter = std.atomic.Value(u32).init(0);
 
-/// Serves a new pipe for a tab that will run `command` (through the user's login shell, already)
-/// on `connection`, in a terminal; returns the pipe's name for `termarchy.com +attach`.
+/// Serves the pipes for a tab that will run `command` (through the user's login shell, already)
+/// on `connection`, in a terminal; returns the name for `termarchy.com +attach`.
 pub fn serve(alloc: std.mem.Allocator, connection: *sshconn.Connection, command: []const u8) ![:0]u8 {
     const name = try std.fmt.allocPrintSentinel(alloc, "\\\\.\\pipe\\termarchy.attach.{d}.{d}", .{ sys.GetCurrentProcessId(), counter.fetchAdd(1, .monotonic) }, 0);
     errdefer alloc.free(name);
-    const wide = try std.unicode.utf8ToUtf16LeAllocZ(alloc, name);
-    defer alloc.free(wide);
-    const pipe = sys.CreateNamedPipeW(wide.ptr, PIPE_ACCESS_DUPLEX | FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS, 1, 64 * 1024, 64 * 1024, 0, null);
-    if (pipe == windows.INVALID_HANDLE_VALUE) return error.PipeNotCreated;
-    errdefer windows.CloseHandle(pipe);
+    const in = try createPipe(alloc, name, "", PIPE_ACCESS_INBOUND);
+    errdefer windows.CloseHandle(in);
+    const out = try createPipe(alloc, name, ".out", PIPE_ACCESS_OUTBOUND);
+    errdefer windows.CloseHandle(out);
     const owned = try alloc.dupe(u8, command);
     errdefer alloc.free(owned);
-    const thread = try std.Thread.spawn(.{}, run, .{ alloc, connection, pipe, owned });
+    const thread = try std.Thread.spawn(.{}, run, .{ alloc, connection, in, out, owned });
     thread.detach();
     return name;
 }
 
+fn createPipe(alloc: std.mem.Allocator, name: []const u8, suffix: []const u8, access: u32) !windows.HANDLE {
+    const full = try std.mem.concat(alloc, u8, &.{ name, suffix });
+    defer alloc.free(full);
+    const wide = try std.unicode.utf8ToUtf16LeAllocZ(alloc, full);
+    defer alloc.free(wide);
+    const pipe = sys.CreateNamedPipeW(wide.ptr, access | FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS, 1, 64 * 1024, 64 * 1024, 0, null);
+    if (pipe == windows.INVALID_HANDLE_VALUE) return error.PipeNotCreated;
+    return pipe;
+}
+
 /// Waits for the relay, opens the channel at the size it sends first, then moves bytes both
 /// ways until either side ends.
-fn run(alloc: std.mem.Allocator, connection: *sshconn.Connection, pipe: windows.HANDLE, command: []u8) void {
+fn run(alloc: std.mem.Allocator, connection: *sshconn.Connection, pipe: windows.HANDLE, out_pipe: windows.HANDLE, command: []u8) void {
     defer alloc.free(command);
     defer windows.CloseHandle(pipe);
+    defer windows.CloseHandle(out_pipe);
     if (sys.ConnectNamedPipe(pipe, null) == 0 and windows.GetLastError() != .PIPE_CONNECTED) return;
     defer _ = DisconnectNamedPipe(pipe);
+    if (sys.ConnectNamedPipe(out_pipe, null) == 0 and windows.GetLastError() != .PIPE_CONNECTED) return;
 
     var header: [5]u8 = undefined;
     if (!readAll(pipe, &header) or header[0] != frame_size) return;
@@ -65,7 +80,7 @@ fn run(alloc: std.mem.Allocator, connection: *sshconn.Connection, pipe: windows.
         return;
     };
     defer stream.release();
-    const out = std.Thread.spawn(.{}, toPipe, .{ stream, pipe }) catch {
+    const out = std.Thread.spawn(.{}, toPipe, .{ stream, out_pipe }) catch {
         stream.close();
         return;
     };
@@ -87,7 +102,8 @@ fn run(alloc: std.mem.Allocator, connection: *sshconn.Connection, pipe: windows.
     out.join();
 }
 
-/// The server's bytes to the relay, until the channel ends; then the pipe closes for it.
+/// The server's bytes to the relay, until the channel ends; then its pipe closes, the relay
+/// ends, and with it the read in `run`.
 fn toPipe(stream: *sshconn.Stream, pipe: windows.HANDLE) void {
     var buf: [32 * 1024]u8 = undefined;
     while (true) {

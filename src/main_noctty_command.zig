@@ -154,10 +154,11 @@ extern "kernel32" fn ResumeThread(w.HANDLE) callconv(.winapi) w.DWORD;
 
 // ---------------------------------------------------------------------------------------------
 // Termarchy: `termarchy.com +attach <pipe>`, a session's tab on the app's shared SSH connection
-// (src/apprt/win32/attach.zig). It relays its console to the app's pipe: what is typed as
-// `[1][u32 length][bytes]` frames, the console's size as `[2][u32 4][u16 columns][u16 rows]`
-// (the first frame), and writes the pipe's bytes, the server's, as they come. When the app
-// closes the pipe it ends, and so does its tab.
+// (src/apprt/win32/attach.zig). It relays its console to the app's pipes: to `<pipe>` what is
+// typed as `[1][u32 length][bytes]` frames and the console's size as
+// `[2][u32 4][u16 columns][u16 rows]` (the first frame); from `<pipe>.out` the server's bytes,
+// written as they come. A pipe per direction: on one handle, a read waiting for the server
+// would hold back the typing. When the app closes `<pipe>.out` it ends, and so does its tab.
 
 const attach_frame_data: u8 = 1;
 const attach_frame_size: u8 = 2;
@@ -170,6 +171,18 @@ fn attachPipe(args: std.process.Args) ?[]const u16 {
     const name = it.next() orelse return null;
     const wide = std.unicode.wtf8ToWtf16LeAllocZ(std.heap.page_allocator, name) catch return null;
     return wide;
+}
+
+/// Opens the app's pipe, waiting a few seconds for it to be served.
+fn openAttachPipe(name: [*:0]const u16, access: u32) w.HANDLE {
+    var tries: usize = 0;
+    var pipe = CreateFileW(name, access, 0, null, OPEN_EXISTING, 0, null);
+    while (pipe == w.INVALID_HANDLE_VALUE and tries < 50) : (tries += 1) {
+        _ = WaitNamedPipeW(name, 100);
+        pipe = CreateFileW(name, access, 0, null, OPEN_EXISTING, 0, null);
+    }
+    if (pipe == w.INVALID_HANDLE_VALUE) win32_sys.ExitProcess(1);
+    return pipe;
 }
 
 const INPUT_RECORD = extern struct {
@@ -213,18 +226,13 @@ extern "kernel32" fn SetConsoleMode(handle: w.HANDLE, mode: u32) callconv(.winap
 extern "kernel32" fn GetConsoleScreenBufferInfo(output: w.HANDLE, info: *CONSOLE_SCREEN_BUFFER_INFO) callconv(.winapi) win32_types.BOOL;
 
 var attach_pipe_handle: w.HANDLE = undefined;
+var attach_server_handle: w.HANDLE = undefined;
 var attach_output: w.HANDLE = undefined;
 
 fn attach(name: []const u16) noreturn {
-    const z: [*:0]const u16 = @ptrCast(name.ptr);
-    var tries: usize = 0;
-    var pipe = CreateFileW(z, GENERIC_READ | GENERIC_WRITE, 0, null, OPEN_EXISTING, 0, null);
-    while (pipe == w.INVALID_HANDLE_VALUE and tries < 50) : (tries += 1) {
-        _ = WaitNamedPipeW(z, 100);
-        pipe = CreateFileW(z, GENERIC_READ | GENERIC_WRITE, 0, null, OPEN_EXISTING, 0, null);
-    }
-    if (pipe == w.INVALID_HANDLE_VALUE) win32_sys.ExitProcess(1);
-    attach_pipe_handle = pipe;
+    attach_pipe_handle = openAttachPipe(@ptrCast(name.ptr), GENERIC_WRITE);
+    const out_name = std.mem.concatWithSentinel(std.heap.page_allocator, u16, &.{ name, std.unicode.utf8ToUtf16LeStringLiteral(".out") }, 0) catch win32_sys.ExitProcess(1);
+    attach_server_handle = openAttachPipe(out_name.ptr, GENERIC_READ);
     const input = win32_sys.GetStdHandle(win32_types.STD_INPUT_HANDLE) orelse win32_sys.ExitProcess(1);
     attach_output = win32_sys.GetStdHandle(win32_types.STD_OUTPUT_HANDLE) orelse win32_sys.ExitProcess(1);
     _ = SetConsoleMode(input, ENABLE_WINDOW_INPUT | ENABLE_VIRTUAL_TERMINAL_INPUT);
@@ -301,7 +309,7 @@ fn attachOutput() void {
     var buf: [32 * 1024]u8 = undefined;
     while (true) {
         var got: u32 = 0;
-        if (win32_sys.ReadFile(attach_pipe_handle, &buf, buf.len, &got, null) == 0 or got == 0) break;
+        if (win32_sys.ReadFile(attach_server_handle, &buf, buf.len, &got, null) == 0 or got == 0) break;
         if (!writeAllHandle(attach_output, buf[0..got])) break;
     }
     win32_sys.ExitProcess(0);
