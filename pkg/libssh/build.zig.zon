@@ -1,0 +1,15 @@
+.{
+    .name = .libssh,
+    .version = "0.12.2",
+    .fingerprint = 0xda35516074e0ed76,
+    .paths = .{""},
+    .dependencies = .{
+        // libssh.org's release.
+        .libssh = .{
+            .url = "https://www.libssh.org/files/0.12/libssh-0.12.2.tar.xz",
+            .hash = "N-V-__8AAAzAYACghIN-RNQ_UyWB44qgZhFOWpMU85CwMJBO",
+            .lazy = true,
+        },
+        .mbedtls = .{ .path = "../mbedtls" },
+    },
+}

@@ -401,6 +401,16 @@ pub fn add(
         }
     }
 
+    // Termarchy: libssh (on mbedTLS), for the one SSH connection to the server.
+    if (target.result.os.tag == .windows) {
+        if (b.lazyDependency("libssh", .{
+            .target = target,
+            .optimize = optimize,
+        })) |libssh_dep| {
+            step.root_module.linkLibrary(libssh_dep.artifact("ssh"));
+        }
+    }
+
     // Oniguruma
     if (b.lazyDependency("oniguruma", .{
         .target = target,

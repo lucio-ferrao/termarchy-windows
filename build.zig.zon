@@ -56,6 +56,8 @@
         .simdutf = .{ .path = "./pkg/simdutf", .lazy = true },
         .wuffs = .{ .path = "./pkg/wuffs", .lazy = true },
         .zlib = .{ .path = "./pkg/zlib", .lazy = true },
+        // Termarchy: the one SSH connection to the server (src/apprt/win32/sshconn.zig).
+        .libssh = .{ .path = "./pkg/libssh", .lazy = true },
 
         // Shader translation
         .glslang = .{ .path = "./pkg/glslang", .lazy = true },

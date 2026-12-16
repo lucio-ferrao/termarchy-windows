@@ -1,0 +1,14 @@
+.{
+    .name = .mbedtls,
+    .version = "3.6.8",
+    .fingerprint = 0x841b00c25f532af0,
+    .paths = .{""},
+    .dependencies = .{
+        // Mbed-TLS/mbedtls: the tag's archive carries the generated sources.
+        .mbedtls = .{
+            .url = "https://github.com/Mbed-TLS/mbedtls/archive/refs/tags/mbedtls-3.6.8.tar.gz",
+            .hash = "N-V-__8AAJiVmgK8m52FlgB-3nQfNv4JiOPOA4rdnbtfFuq8",
+            .lazy = true,
+        },
+    },
+}

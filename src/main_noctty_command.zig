@@ -20,6 +20,8 @@ pub const panic = std.debug.no_panic;
 // launcher's own path (`selfPathAlloc`).
 
 pub fn main(init: std.process.Init.Minimal) void {
+    // Termarchy: `+attach <pipe>` is a session's tab on the app's shared SSH connection.
+    if (attachPipe(init.args)) |pipe| attach(pipe);
     const code = forward(init.args) catch |err| {
         var buffer: [256]u8 = undefined;
         const line = std.fmt.bufPrint(&buffer, "noctty command launcher could not start or wait for termarchy.exe: {s}\n", .{@errorName(err)}) catch "noctty command launcher could not start or wait for termarchy.exe\n";
@@ -149,3 +151,158 @@ fn ignoreControl(kind: w.DWORD) callconv(.winapi) win32_types.BOOL {
 extern "kernel32" fn GetCommandLineW() callconv(.winapi) [*:0]const u16;
 extern "kernel32" fn GetStartupInfoW(*w.STARTUPINFOW) callconv(.winapi) void;
 extern "kernel32" fn ResumeThread(w.HANDLE) callconv(.winapi) w.DWORD;
+
+// ---------------------------------------------------------------------------------------------
+// Termarchy: `termarchy.com +attach <pipe>`, a session's tab on the app's shared SSH connection
+// (src/apprt/win32/attach.zig). It relays its console to the app's pipe: what is typed as
+// `[1][u32 length][bytes]` frames, the console's size as `[2][u32 4][u16 columns][u16 rows]`
+// (the first frame), and writes the pipe's bytes, the server's, as they come. When the app
+// closes the pipe it ends, and so does its tab.
+
+const attach_frame_data: u8 = 1;
+const attach_frame_size: u8 = 2;
+
+fn attachPipe(args: std.process.Args) ?[]const u16 {
+    var it = args.iterateAllocator(std.heap.page_allocator) catch return null;
+    _ = it.next();
+    const first = it.next() orelse return null;
+    if (!std.mem.eql(u8, first, "+attach")) return null;
+    const name = it.next() orelse return null;
+    const wide = std.unicode.wtf8ToWtf16LeAllocZ(std.heap.page_allocator, name) catch return null;
+    return wide;
+}
+
+const INPUT_RECORD = extern struct {
+    EventType: u16,
+    Event: extern union {
+        KeyEvent: extern struct {
+            bKeyDown: win32_types.BOOL,
+            wRepeatCount: u16,
+            wVirtualKeyCode: u16,
+            wVirtualScanCode: u16,
+            uChar: u16,
+            dwControlKeyState: u32,
+        },
+        raw: [16]u8,
+    },
+};
+const COORD = extern struct { X: i16, Y: i16 };
+const SMALL_RECT = extern struct { Left: i16, Top: i16, Right: i16, Bottom: i16 };
+const CONSOLE_SCREEN_BUFFER_INFO = extern struct {
+    dwSize: COORD,
+    dwCursorPosition: COORD,
+    wAttributes: u16,
+    srWindow: SMALL_RECT,
+    dwMaximumWindowSize: COORD,
+};
+const KEY_EVENT: u16 = 0x0001;
+const WINDOW_BUFFER_SIZE_EVENT: u16 = 0x0004;
+const ENABLE_WINDOW_INPUT: u32 = 0x0008;
+const ENABLE_VIRTUAL_TERMINAL_INPUT: u32 = 0x0200;
+const ENABLE_PROCESSED_OUTPUT: u32 = 0x0001;
+const ENABLE_VIRTUAL_TERMINAL_PROCESSING: u32 = 0x0004;
+const DISABLE_NEWLINE_AUTO_RETURN: u32 = 0x0008;
+const GENERIC_READ: u32 = 0x80000000;
+const GENERIC_WRITE: u32 = 0x40000000;
+const OPEN_EXISTING: u32 = 3;
+
+extern "kernel32" fn CreateFileW(name: [*:0]const u16, access: u32, share: u32, security: ?*anyopaque, creation: u32, flags: u32, template: ?w.HANDLE) callconv(.winapi) w.HANDLE;
+extern "kernel32" fn WaitNamedPipeW(name: [*:0]const u16, timeout: u32) callconv(.winapi) win32_types.BOOL;
+extern "kernel32" fn ReadConsoleInputW(input: w.HANDLE, records: [*]INPUT_RECORD, len: u32, read: *u32) callconv(.winapi) win32_types.BOOL;
+extern "kernel32" fn SetConsoleMode(handle: w.HANDLE, mode: u32) callconv(.winapi) win32_types.BOOL;
+extern "kernel32" fn GetConsoleScreenBufferInfo(output: w.HANDLE, info: *CONSOLE_SCREEN_BUFFER_INFO) callconv(.winapi) win32_types.BOOL;
+
+var attach_pipe_handle: w.HANDLE = undefined;
+var attach_output: w.HANDLE = undefined;
+
+fn attach(name: []const u16) noreturn {
+    const z: [*:0]const u16 = @ptrCast(name.ptr);
+    var tries: usize = 0;
+    var pipe = CreateFileW(z, GENERIC_READ | GENERIC_WRITE, 0, null, OPEN_EXISTING, 0, null);
+    while (pipe == w.INVALID_HANDLE_VALUE and tries < 50) : (tries += 1) {
+        _ = WaitNamedPipeW(z, 100);
+        pipe = CreateFileW(z, GENERIC_READ | GENERIC_WRITE, 0, null, OPEN_EXISTING, 0, null);
+    }
+    if (pipe == w.INVALID_HANDLE_VALUE) win32_sys.ExitProcess(1);
+    attach_pipe_handle = pipe;
+    const input = win32_sys.GetStdHandle(win32_types.STD_INPUT_HANDLE) orelse win32_sys.ExitProcess(1);
+    attach_output = win32_sys.GetStdHandle(win32_types.STD_OUTPUT_HANDLE) orelse win32_sys.ExitProcess(1);
+    _ = SetConsoleMode(input, ENABLE_WINDOW_INPUT | ENABLE_VIRTUAL_TERMINAL_INPUT);
+    _ = SetConsoleMode(attach_output, ENABLE_PROCESSED_OUTPUT | ENABLE_VIRTUAL_TERMINAL_PROCESSING | DISABLE_NEWLINE_AUTO_RETURN);
+    sendSize();
+    const output_thread = std.Thread.spawn(.{}, attachOutput, .{}) catch win32_sys.ExitProcess(1);
+    output_thread.detach();
+
+    var records: [64]INPUT_RECORD = undefined;
+    var pending_high: u16 = 0;
+    while (true) {
+        var count: u32 = 0;
+        if (ReadConsoleInputW(input, &records, records.len, &count) == 0) win32_sys.ExitProcess(0);
+        var bytes: [64 * 4 * 4]u8 = undefined;
+        var len: usize = 0;
+        for (records[0..count]) |record| switch (record.EventType) {
+            KEY_EVENT => {
+                const key = record.Event.KeyEvent;
+                if (key.bKeyDown == 0 or key.uChar == 0) continue;
+                var units: [2]u16 = undefined;
+                var n: usize = 1;
+                if (std.unicode.utf16IsHighSurrogate(key.uChar)) {
+                    pending_high = key.uChar;
+                    continue;
+                } else if (std.unicode.utf16IsLowSurrogate(key.uChar) and pending_high != 0) {
+                    units = .{ pending_high, key.uChar };
+                    n = 2;
+                } else units[0] = key.uChar;
+                pending_high = 0;
+                var utf8: [8]u8 = undefined;
+                const m = std.unicode.utf16LeToUtf8(&utf8, units[0..n]) catch continue;
+                var repeat: usize = @max(key.wRepeatCount, 1);
+                while (repeat > 0 and len + m <= bytes.len) : (repeat -= 1) {
+                    @memcpy(bytes[len..][0..m], utf8[0..m]);
+                    len += m;
+                }
+            },
+            WINDOW_BUFFER_SIZE_EVENT => sendSize(),
+            else => {},
+        };
+        if (len > 0) sendFrame(attach_frame_data, bytes[0..len]);
+    }
+}
+
+/// The console's visible size, as the first frame and on every change.
+fn sendSize() void {
+    var info: CONSOLE_SCREEN_BUFFER_INFO = undefined;
+    if (GetConsoleScreenBufferInfo(attach_output, &info) == 0) return;
+    var payload: [4]u8 = undefined;
+    std.mem.writeInt(u16, payload[0..2], @intCast(@max(1, info.srWindow.Right - info.srWindow.Left + 1)), .little);
+    std.mem.writeInt(u16, payload[2..4], @intCast(@max(1, info.srWindow.Bottom - info.srWindow.Top + 1)), .little);
+    sendFrame(attach_frame_size, &payload);
+}
+
+fn sendFrame(kind: u8, payload: []const u8) void {
+    var header: [5]u8 = undefined;
+    header[0] = kind;
+    std.mem.writeInt(u32, header[1..5], @intCast(payload.len), .little);
+    if (!writeAllHandle(attach_pipe_handle, &header) or !writeAllHandle(attach_pipe_handle, payload)) win32_sys.ExitProcess(0);
+}
+
+fn writeAllHandle(handle: w.HANDLE, bytes: []const u8) bool {
+    var at: usize = 0;
+    while (at < bytes.len) {
+        var written: u32 = 0;
+        if (win32_sys.WriteFile(handle, bytes[at..].ptr, @intCast(bytes.len - at), &written, null) == 0) return false;
+        at += written;
+    }
+    return true;
+}
+
+/// The server's bytes to the console, until the app closes the pipe; then the relay ends.
+fn attachOutput() void {
+    var buf: [32 * 1024]u8 = undefined;
+    while (true) {
+        var got: u32 = 0;
+        if (win32_sys.ReadFile(attach_pipe_handle, &buf, buf.len, &got, null) == 0 or got == 0) break;
+        if (!writeAllHandle(attach_output, buf[0..got])) break;
+    }
+    win32_sys.ExitProcess(0);
+}

@@ -1,9 +1,10 @@
 //! Termarchy: the server's browser tabs, each in a window of its own.
 //!
 //! The way to the server's Chromium DevTools port is the server's `LocalForward` in the SSH
-//! config, for example `LocalForward 127.0.0.1:19222 127.0.0.1:9222` under its `Host`: a worker
-//! keeps `ssh -N <server>` running for it and reads the tabs every 3 s (`/json/list`) at the
-//! forward's local end; the skiff column shows them under "Browser". A server with no
+//! config, for example `LocalForward 127.0.0.1:19222 127.0.0.1:9222` under its `Host`: the app
+//! listens on its local end itself and carries each client through the server's one SSH
+//! connection (`sshconn.zig`), and reads the tabs every 3 s (`/json/list`) there; the skiff
+//! column shows them. A server with no
 //! `LocalForward` has no browser tabs. A click opens the tab in a window that shows its
 //! screencast and sends it the mouse, the wheel and the keyboard, as the Android Termarchy's
 //! browser windows do. Ctrl+V types this PC's clipboard into the page.
@@ -16,6 +17,7 @@ const cdp = @import("cdp.zig");
 const gdi = @import("gdi.zig");
 const global = @import("../../global.zig");
 const skiff = @import("skiff.zig");
+const sshconn = @import("sshconn.zig");
 const sys = @import("sys.zig");
 const thread_role = @import("../../sync/thread_role.zig");
 const windows_ext = @import("../../os/windows_ext.zig");
@@ -27,7 +29,6 @@ const PAINTSTRUCT = win32.PAINTSTRUCT;
 const RECT = win32.RECT;
 const WNDCLASSEXW = win32.WNDCLASSEXW;
 const WPARAM = win32.WPARAM;
-const HANDLE = std.os.windows.HANDLE;
 
 const log = std.log.scoped(.termarchy_browser);
 
@@ -61,7 +62,7 @@ fn io() std.Io {
 }
 
 // ---------------------------------------------------------------------------------------------
-// The tabs, from the tunnel.
+// The tabs, through the server's connection.
 
 /// A local end of the server's `LocalForward`s, as `ip:port` or `[ipv6]:port`.
 const Endpoint = struct {
@@ -73,37 +74,57 @@ const Endpoint = struct {
     }
 };
 
+/// A `LocalForward`: where the app listens, and where the server connects for it.
+pub const Forward = struct {
+    local: Endpoint = .{},
+    remote_host: [64]u8 = undefined,
+    remote_host_len: usize = 0,
+    remote_port: u16 = 0,
+
+    fn remoteHost(self: *const Forward) []const u8 {
+        return self.remote_host[0..self.remote_host_len];
+    }
+};
+
+/// What `ssh -G <server>` says the connection needs that libssh does not read itself.
+pub const Resolved = struct {
+    forwards: [8]Forward = @splat(.{}),
+    forward_count: usize = 0,
+    provider: [512]u8 = undefined,
+    provider_len: usize = 0,
+
+    pub fn providerPath(self: *const Resolved) ?[]const u8 {
+        return if (self.provider_len == 0) null else self.provider[0..self.provider_len];
+    }
+};
+
 const Tabs = struct {
     mutex: std.Io.Mutex = .init,
     parsed: ?std.json.Parsed([]cdp.Page) = null,
     /// The tabs worth showing, pointing into `parsed`.
     shown: std.ArrayList(cdp.Page) = .empty,
     started: bool = false,
-    /// The server's `LocalForward`s, local ends, as `ssh -G` gives them.
-    forwards: [8]Endpoint = @splat(.{}),
+    /// The server's forwards, and the connection that carries them.
+    forwards: [8]Forward = @splat(.{}),
     forward_count: usize = 0,
+    connection: ?*sshconn.Connection = null,
+    /// The listening sockets, to close when the server changes.
+    listeners: [8]?*std.Io.net.Server = @splat(null),
     /// The forward the browser answered on last; the views connect to it.
     answering: Endpoint = .{},
-    /// The running tunnel, to end it when the server changes.
-    process: ?HANDLE = null,
     /// The views open now, for their titles.
     views: [16]?*View = @splat(null),
 };
 
 var tabs: Tabs = .{};
 
-/// Starts the tunnel to the server's browser and the reading of its tabs, once.
+/// Starts reading the browser's tabs, once.
 pub fn start() void {
     tabs.mutex.lockUncancelable(io());
     const started = tabs.started;
     tabs.started = true;
     tabs.mutex.unlock(io());
     if (started) return;
-    const tunnel = std.Thread.spawn(.{}, tunnelMain, .{}) catch |err| {
-        log.warn("browser tunnel did not start err={}", .{err});
-        return;
-    };
-    tunnel.detach();
     const poller = std.Thread.spawn(.{}, pollMain, .{}) catch |err| {
         log.warn("browser tab list did not start err={}", .{err});
         return;
@@ -121,57 +142,34 @@ pub fn unlockTabs() void {
     tabs.mutex.unlock(io());
 }
 
-/// The server changed (UI thread): the tunnel ends, the tabs go, and so do their windows.
+/// The server changed (UI thread): the listeners close, the tabs go, and so do their windows.
 pub fn serverChanged() void {
     var windows: [16]?HWND = @splat(null);
+    var listeners: [8]?*std.Io.net.Server = @splat(null);
     tabs.mutex.lockUncancelable(io());
-    if (tabs.process) |process| _ = sys.TerminateProcess(process, 1);
     tabs.forward_count = 0;
+    tabs.connection = null;
     tabs.answering.len = 0;
+    listeners = tabs.listeners;
+    tabs.listeners = @splat(null);
     for (tabs.views, 0..) |maybe, index| {
         if (maybe) |view| windows[index] = view.hwnd;
     }
     tabs.mutex.unlock(io());
+    for (listeners) |maybe| {
+        if (maybe) |server| server.socket.close(io());
+    }
     _ = keep(null);
     for (windows) |maybe| {
         if (maybe) |hwnd| _ = sys.DestroyWindow(hwnd);
     }
 }
 
-/// Keeps a tunnel to the server for as long as it has a `LocalForward`: `ssh -N <server>`,
-/// which opens the forwards its SSH config gives it. A forward that already answers (as
-/// another Termarchy's tunnel would) needs none. After a tunnel that brought no tabs, the next
-/// try waits twice as long, up to 5 minutes, since each may ask for a key's approval.
-fn tunnelMain() void {
-    const role_scope = thread_role.enter(.{ .worker = "browser-tunnel" });
-    defer role_scope.exit();
-    const alloc = std.heap.page_allocator;
-    var delay: u32 = 10;
-    while (true) {
-        const now = skiff.currentServer();
-        if (now.server.len == 0) {
-            skiff.waitUnlessChanged(now.generation, 3600);
-            continue;
-        }
-        const count = discoverForwards(alloc, now.server.get(), now.generation);
-        if (count == 0) {
-            skiff.waitUnlessChanged(now.generation, 60);
-            continue;
-        }
-        if (anyForwardAnswers(alloc)) {
-            skiff.waitUnlessChanged(now.generation, 10);
-            continue;
-        }
-        const had_tabs = runTunnel(alloc, now.server.get(), now.generation);
-        delay = if (had_tabs) 10 else @min(delay * 2, 300);
-        skiff.waitUnlessChanged(now.generation, delay);
-    }
-}
-
-/// Reads the server's `LocalForward`s with `ssh -G` (no connection), keeps their local ends,
-/// and returns how many there are.
-fn discoverForwards(alloc: std.mem.Allocator, server: []const u8, generation: u32) usize {
-    const ssh = skiff.sshExecutable(alloc) catch return 0;
+/// Reads `ssh -G <server>` (the SSH config resolved, no connection): its `LocalForward`s and its
+/// `SecurityKeyProvider`.
+pub fn resolve(alloc: std.mem.Allocator, server: []const u8) Resolved {
+    var resolved: Resolved = .{};
+    const ssh = skiff.sshExecutable(alloc) catch return resolved;
     defer alloc.free(ssh);
     var child = windows_ext.spawnChildHoldingInheritLock(io(), .{
         .argv = &.{ ssh, "-G", server },
@@ -179,9 +177,7 @@ fn discoverForwards(alloc: std.mem.Allocator, server: []const u8, generation: u3
         .stdout = .pipe,
         .stderr = .ignore,
         .create_no_window = true,
-    }) catch return 0;
-    var found: [8]Endpoint = @splat(.{});
-    var count: usize = 0;
+    }) catch return resolved;
     read: {
         const stdout = child.stdout orelse break :read;
         var buffer: [16 * 1024]u8 = undefined;
@@ -191,68 +187,137 @@ fn discoverForwards(alloc: std.mem.Allocator, server: []const u8, generation: u3
         var it = std.mem.splitScalar(u8, output, '\n');
         while (it.next()) |raw| {
             const line = std.mem.trim(u8, raw, " \r\t");
+            if (std.ascii.startsWithIgnoreCase(line, "securitykeyprovider ")) {
+                const value = std.mem.trim(u8, line["securitykeyprovider ".len..], " ");
+                // "internal" is OpenSSH's own USB support, which libssh does not have.
+                if (!std.mem.eql(u8, value, "internal") and value.len <= resolved.provider.len) {
+                    @memcpy(resolved.provider[0..value.len], value);
+                    resolved.provider_len = value.len;
+                }
+                continue;
+            }
             const prefix = "localforward ";
             if (!std.ascii.startsWithIgnoreCase(line, prefix)) continue;
+            if (resolved.forward_count == resolved.forwards.len) continue;
             const spec = line[prefix.len..];
-            const listen = spec[0 .. std.mem.indexOfScalar(u8, spec, ' ') orelse spec.len];
-            if (count == found.len) break;
-            if (cdp.forwardEndpoint(listen, &found[count].buf)) |text| {
-                found[count].len = text.len;
-                count += 1;
-            }
+            const space = std.mem.indexOfScalar(u8, spec, ' ') orelse continue;
+            var forward: Forward = .{};
+            const local = cdp.forwardEndpoint(spec[0..space], &forward.local.buf) orelse continue;
+            forward.local.len = local.len;
+            if (!remoteEnd(std.mem.trim(u8, spec[space + 1 ..], " "), &forward)) continue;
+            resolved.forwards[resolved.forward_count] = forward;
+            resolved.forward_count += 1;
         }
     }
     _ = child.wait(io()) catch {};
-    // The skiff lock is never taken inside the tabs' (the column's painting takes them the
-    // other way round).
-    if (skiff.serverChanged(generation)) return 0;
-    tabs.mutex.lockUncancelable(io());
-    defer tabs.mutex.unlock(io());
-    tabs.forwards = found;
-    tabs.forward_count = count;
-    return count;
+    return resolved;
 }
 
-fn forwardsNow() struct { list: [8]Endpoint, count: usize } {
+/// The far end of a forward as `ssh -G` writes it (`[127.0.0.1]:9222`, `[localhost]:80`).
+fn remoteEnd(text: []const u8, forward: *Forward) bool {
+    var host = text;
+    var port_text: []const u8 = "";
+    if (std.mem.startsWith(u8, text, "[")) {
+        const close = std.mem.indexOfScalar(u8, text, ']') orelse return false;
+        host = text[1..close];
+        if (close + 2 > text.len) return false;
+        port_text = text[close + 2 ..];
+    } else {
+        const colon = std.mem.lastIndexOfScalar(u8, text, ':') orelse return false;
+        host = text[0..colon];
+        port_text = text[colon + 1 ..];
+    }
+    forward.remote_port = std.fmt.parseInt(u16, port_text, 10) catch return false;
+    if (host.len == 0 or host.len > forward.remote_host.len) return false;
+    @memcpy(forward.remote_host[0..host.len], host);
+    forward.remote_host_len = host.len;
+    return true;
+}
+
+/// The server's connection is up (skiff's worker made it): listens on each forward's local end
+/// and carries what connects through the connection. A port already taken (as by another
+/// Termarchy) is left to whoever has it; the tabs are read there all the same.
+pub fn connected(connection: *sshconn.Connection, resolved: *const Resolved) void {
+    tabs.mutex.lockUncancelable(io());
+    tabs.connection = connection;
+    tabs.forwards = resolved.forwards;
+    tabs.forward_count = resolved.forward_count;
+    tabs.mutex.unlock(io());
+    for (resolved.forwards[0..resolved.forward_count], 0..) |forward, index| {
+        const address = cdp.parseEndpoint(forward.local.get()) catch continue;
+        const server = std.heap.page_allocator.create(std.Io.net.Server) catch continue;
+        server.* = address.listen(io(), .{}) catch |err| {
+            log.info("forward not listened on endpoint={s} err={}", .{ forward.local.get(), err });
+            std.heap.page_allocator.destroy(server);
+            continue;
+        };
+        tabs.mutex.lockUncancelable(io());
+        tabs.listeners[index] = server;
+        tabs.mutex.unlock(io());
+        const thread = std.Thread.spawn(.{}, acceptMain, .{ connection, server, forward }) catch continue;
+        thread.detach();
+    }
+}
+
+/// Accepts on a forward's local end until it closes; each client goes through a channel.
+fn acceptMain(connection: *sshconn.Connection, server: *std.Io.net.Server, forward: Forward) void {
+    const role_scope = thread_role.enter(.{ .worker = "browser-forward" });
+    defer role_scope.exit();
+    while (true) {
+        const client = server.accept(io()) catch break;
+        const stream = connection.open(.{ .forward = .{ .host = forward.remoteHost(), .port = forward.remote_port } }) catch {
+            client.close(io());
+            continue;
+        };
+        const thread = std.Thread.spawn(.{}, pumpIn, .{ client, stream }) catch {
+            client.close(io());
+            stream.close();
+            stream.release();
+            continue;
+        };
+        thread.detach();
+    }
+}
+
+/// A forwarded client: what it sends goes to the channel (here), what comes back to it
+/// (`pumpOut`); either end closing ends both.
+fn pumpIn(client: std.Io.net.Stream, stream: *sshconn.Stream) void {
+    const out = std.Thread.spawn(.{}, pumpOut, .{ client, stream }) catch {
+        client.close(io());
+        stream.close();
+        stream.release();
+        return;
+    };
+    var buf: [16 * 1024]u8 = undefined;
+    var reader = client.reader(io(), &buf);
+    while (true) {
+        const chunk = reader.interface.peekGreedy(1) catch break;
+        stream.write(chunk) catch break;
+        reader.interface.toss(chunk.len);
+    }
+    stream.close();
+    out.join();
+    client.close(io());
+    stream.release();
+}
+
+fn pumpOut(client: std.Io.net.Stream, stream: *sshconn.Stream) void {
+    var buf: [32 * 1024]u8 = undefined;
+    var write_buf: [1024]u8 = undefined;
+    var writer = client.writer(io(), &write_buf);
+    while (true) {
+        const n = stream.read(&buf);
+        if (n == 0) break;
+        writer.interface.writeAll(buf[0..n]) catch break;
+        writer.interface.flush() catch break;
+    }
+    client.shutdown(io(), .both) catch {};
+}
+
+fn forwardsNow() struct { list: [8]Forward, count: usize } {
     tabs.mutex.lockUncancelable(io());
     defer tabs.mutex.unlock(io());
     return .{ .list = tabs.forwards, .count = tabs.forward_count };
-}
-
-fn anyForwardAnswers(alloc: std.mem.Allocator) bool {
-    const now = forwardsNow();
-    for (now.list[0..now.count]) |endpoint| {
-        const parsed = cdp.listTargets(alloc, io(), endpoint.get()) catch continue;
-        parsed.deinit();
-        return true;
-    }
-    return false;
-}
-
-/// Runs `ssh -N <server>` until it ends; whether the browser answered meanwhile.
-fn runTunnel(alloc: std.mem.Allocator, server: []const u8, generation: u32) bool {
-    const ssh = skiff.sshExecutable(alloc) catch return false;
-    defer alloc.free(ssh);
-    var child = windows_ext.spawnChildHoldingInheritLock(io(), .{
-        .argv = &.{ ssh, "-N", "-T", "-o", "BatchMode=yes", "-o", "ExitOnForwardFailure=yes", "-o", "ServerAliveInterval=30", server },
-        .stdin = .ignore,
-        .stdout = .ignore,
-        .stderr = .ignore,
-        .create_no_window = true,
-    }) catch |err| {
-        log.warn("browser tunnel ssh did not start err={}", .{err});
-        return false;
-    };
-    const changed = skiff.serverChanged(generation);
-    tabs.mutex.lockUncancelable(io());
-    if (changed) _ = sys.TerminateProcess(child.id.?, 1) else tabs.process = child.id;
-    tabs.answering.len = 0;
-    tabs.mutex.unlock(io());
-    _ = child.wait(io()) catch {};
-    tabs.mutex.lockUncancelable(io());
-    defer tabs.mutex.unlock(io());
-    tabs.process = null;
-    return tabs.answering.len > 0;
 }
 
 /// Reads the tabs every 3 s from the first forward that answers; on a change, keeps them,
@@ -264,10 +329,10 @@ fn pollMain() void {
     while (true) {
         const now = forwardsNow();
         var parsed: ?std.json.Parsed([]cdp.Page) = null;
-        for (now.list[0..now.count]) |endpoint| {
-            parsed = cdp.listTargets(alloc, io(), endpoint.get()) catch continue;
+        for (now.list[0..now.count]) |forward| {
+            parsed = cdp.listTargets(alloc, io(), forward.local.get()) catch continue;
             tabs.mutex.lockUncancelable(io());
-            tabs.answering = endpoint;
+            tabs.answering = forward.local;
             tabs.mutex.unlock(io());
             break;
         }

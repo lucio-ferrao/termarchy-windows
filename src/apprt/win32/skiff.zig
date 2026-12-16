@@ -15,6 +15,8 @@
 const std = @import("std");
 const builtin = @import("builtin");
 const browser = @import("browser.zig");
+const sshconn = @import("sshconn.zig");
+const attach = @import("attach.zig");
 const win32 = @import("../win32.zig");
 const c = @import("consts.zig");
 const gdi = @import("gdi.zig");
@@ -34,7 +36,6 @@ const PAINTSTRUCT = win32.PAINTSTRUCT;
 const RECT = win32.RECT;
 const WNDCLASSEXW = win32.WNDCLASSEXW;
 const WPARAM = win32.WPARAM;
-const HANDLE = std.os.windows.HANDLE;
 
 const log = std.log.scoped(.termarchy_skiff);
 
@@ -81,8 +82,10 @@ const Shared = struct {
     live: bool = false,
     /// Whether the server answered that it has no skiff (exit status 127).
     no_skiff: bool = false,
-    /// The running `skiff watch`, to end it when the server changes.
-    process: ?HANDLE = null,
+    /// The one SSH connection to the server (`sshconn.zig`), and its `skiff watch` channel, to
+    /// end when the server changes.
+    connection: ?*sshconn.Connection = null,
+    watch_stream: ?*sshconn.Stream = null,
     columns: [16]?HWND = @splat(null),
     started: bool = false,
     /// The session clicked last, waiting for its window to open it (`openPending`), told by
@@ -183,8 +186,11 @@ fn chooseServer(server: []const u8) void {
     shared.parsed = null;
     shared.live = false;
     shared.no_skiff = false;
-    if (shared.process) |process| _ = sys.TerminateProcess(process, 1);
+    const old_connection = shared.connection;
+    shared.connection = null;
+    if (shared.watch_stream) |stream| stream.close();
     unlock();
+    if (old_connection) |connection| connection.stop();
     browser.serverChanged();
     saveServer(server);
     repaintColumns();
@@ -277,9 +283,43 @@ fn startWorker() void {
     thread.detach();
 }
 
-/// Runs `skiff watch` on the server for as long as the app runs. After a connection that
-/// brought nothing, the next try waits twice as long, up to 5 minutes (each try may ask for
-/// a key's approval); a server without skiff is not asked again until it changes.
+/// The server's connection for `generation`, made if there is none: `ssh -G` for what libssh
+/// does not read (the security key provider, the browser's forwards), then the connection,
+/// which the browser's forwards share. Null when the server changed meanwhile.
+fn connectionFor(now: Current) ?*sshconn.Connection {
+    lock();
+    const existing = shared.connection;
+    unlock();
+    if (existing) |connection| return connection;
+    const alloc = std.heap.page_allocator;
+    const resolved = browser.resolve(alloc, now.server.get());
+    const connection = sshconn.Connection.start(alloc, global.io(), now.server.get(), resolved.providerPath()) catch |err| {
+        log.warn("ssh connection did not start err={}", .{err});
+        return null;
+    };
+    lock();
+    if (shared.generation != now.generation) {
+        unlock();
+        connection.stop();
+        return null;
+    }
+    shared.connection = connection;
+    unlock();
+    browser.connected(connection, &resolved);
+    repaintColumns();
+    return connection;
+}
+
+/// The connection now, for a command or a tab; null without a server.
+fn currentConnection() ?*sshconn.Connection {
+    lock();
+    defer unlock();
+    return shared.connection;
+}
+
+/// Runs `skiff watch` on the server for as long as the app runs, on the server's one
+/// connection. After a watch that brought nothing, the next waits twice as long, up to
+/// 5 minutes; a server without skiff is not asked again until it changes.
 fn workerMain() void {
     const role_scope = thread_role.enter(.{ .worker = "skiff" });
     defer role_scope.exit();
@@ -289,15 +329,21 @@ fn workerMain() void {
         lock();
         const no_skiff = shared.no_skiff;
         unlock();
-        if (now.server.len == 0 or no_skiff) {
+        if (now.server.len == 0) {
             waitUnlessChanged(now.generation, 3600);
             delay = 5;
             continue;
         }
-        const result = watch(now.server.get(), now.generation) catch |err| blk: {
-            log.warn("skiff watch did not run err={}", .{err});
-            break :blk WatchResult{};
+        const connection = connectionFor(now) orelse {
+            waitUnlessChanged(now.generation, 5);
+            continue;
         };
+        if (no_skiff) {
+            waitUnlessChanged(now.generation, 3600);
+            delay = 5;
+            continue;
+        }
+        const result = watch(connection, now.generation);
         lock();
         if (shared.generation == now.generation) {
             shared.live = false;
@@ -312,34 +358,36 @@ fn workerMain() void {
 
 const WatchResult = struct {
     lines: usize = 0,
-    status: ?u8 = null,
+    status: ?u32 = null,
 };
 
-fn watch(server: []const u8, generation: u32) !WatchResult {
+fn watch(connection: *sshconn.Connection, generation: u32) WatchResult {
     const alloc = std.heap.page_allocator;
-    const io = global.io();
-    const ssh = try sshExecutable(alloc);
-    defer alloc.free(ssh);
-    const command = try remoteCommand(alloc, "exec skiff watch");
-    defer alloc.free(command);
-    var child = try windows_ext.spawnChildHoldingInheritLock(io, .{
-        .argv = &.{ ssh, "-T", "-o", "BatchMode=yes", "-o", "ClearAllForwardings=yes", "-o", "ServerAliveInterval=30", server, command },
-        .stdin = .ignore,
-        .stdout = .pipe,
-        .stderr = .ignore,
-        .create_no_window = true,
-    });
-    lock();
-    if (shared.generation == generation) shared.process = child.id else _ = sys.TerminateProcess(child.id.?, 1);
-    unlock();
     var result: WatchResult = .{};
-    read: {
-        const stdout = child.stdout orelse break :read;
-        const buffer = alloc.alloc(u8, 1 << 20) catch break :read;
-        defer alloc.free(buffer);
-        var reader = stdout.readerStreaming(io, buffer);
-        while (reader.interface.takeDelimiter('\n') catch null) |line| {
-            const parsed = std.json.parseFromSlice(Snapshot, alloc, line, .{ .ignore_unknown_fields = true, .allocate = .alloc_always }) catch |err| {
+    const command = remoteCommand(alloc, "exec skiff watch") catch return result;
+    defer alloc.free(command);
+    const stream = connection.open(.{ .exec = .{ .command = command } }) catch return result;
+    defer stream.release();
+    lock();
+    if (shared.generation == generation) shared.watch_stream = stream else stream.close();
+    unlock();
+    defer {
+        lock();
+        if (shared.watch_stream == stream) shared.watch_stream = null;
+        unlock();
+    }
+    var line: std.ArrayList(u8) = .empty;
+    defer line.deinit(alloc);
+    var buf: [64 * 1024]u8 = undefined;
+    read: while (true) {
+        const n = stream.read(&buf);
+        if (n == 0) break;
+        var rest = buf[0..n];
+        while (std.mem.indexOfScalar(u8, rest, '\n')) |end| {
+            line.appendSlice(alloc, rest[0..end]) catch break :read;
+            rest = rest[end + 1 ..];
+            defer line.clearRetainingCapacity();
+            const parsed = std.json.parseFromSlice(Snapshot, alloc, line.items, .{ .ignore_unknown_fields = true, .allocate = .alloc_always }) catch |err| {
                 log.warn("skiff line not understood err={}", .{err});
                 continue;
             };
@@ -348,6 +396,7 @@ fn watch(server: []const u8, generation: u32) !WatchResult {
             if (shared.generation != generation) {
                 unlock();
                 parsed.deinit();
+                stream.close();
                 break :read;
             }
             if (shared.parsed) |old| old.deinit();
@@ -356,15 +405,11 @@ fn watch(server: []const u8, generation: u32) !WatchResult {
             unlock();
             repaintColumns();
         }
+        if (line.items.len + rest.len > 4 << 20) break;
+        line.appendSlice(alloc, rest) catch break;
     }
-    lock();
-    if (shared.process == child.id) shared.process = null;
-    unlock();
-    const term = child.wait(io) catch return result;
-    switch (term) {
-        .exited => |code| result.status = code,
-        else => {},
-    }
+    // The stream ended (`read` gave 0): its exit status says whether skiff was there.
+    result.status = stream.exitStatus();
     return result;
 }
 
@@ -392,37 +437,15 @@ fn shellQuote(alloc: std.mem.Allocator, text: []const u8) ![]u8 {
     return try out.toOwnedSlice(alloc);
 }
 
-/// Runs `script` on the server and waits, in a thread of its own (a fold, for example: the
+/// Runs `script` on the server, on the connection, without waiting (a fold, for example: the
 /// list that `skiff watch` sends next shows it).
 fn runRemote(script: []const u8) void {
-    const now = currentServer();
-    if (now.server.len == 0) return;
+    const connection = currentConnection() orelse return;
     const alloc = std.heap.page_allocator;
-    const owned = alloc.dupe(u8, script) catch return;
-    const thread = std.Thread.spawn(.{}, runRemoteMain, .{ now.server, owned }) catch {
-        alloc.free(owned);
-        return;
-    };
-    thread.detach();
-}
-
-fn runRemoteMain(server: Server, script: []u8) void {
-    const role_scope = thread_role.enter(.{ .worker = "skiff-command" });
-    defer role_scope.exit();
-    const alloc = std.heap.page_allocator;
-    defer alloc.free(script);
-    const ssh = sshExecutable(alloc) catch return;
-    defer alloc.free(ssh);
     const command = remoteCommand(alloc, script) catch return;
     defer alloc.free(command);
-    var child = windows_ext.spawnChildHoldingInheritLock(global.io(), .{
-        .argv = &.{ ssh, "-T", "-o", "BatchMode=yes", "-o", "ClearAllForwardings=yes", server.get(), command },
-        .stdin = .ignore,
-        .stdout = .ignore,
-        .stderr = .ignore,
-        .create_no_window = true,
-    }) catch return;
-    _ = child.wait(global.io()) catch {};
+    const stream = connection.open(.{ .exec = .{ .command = command } }) catch return;
+    stream.release();
 }
 
 pub fn sshExecutable(alloc: std.mem.Allocator) ![]u8 {
@@ -537,7 +560,7 @@ fn lines(tab_count: usize, out: []Line) usize {
 fn sessionLines(out: []Line) usize {
     if (shared.no_skiff or out.len < 8) return 0;
     const snapshot = if (shared.parsed) |p| p.value else {
-        out[0] = .{ .notice = "Connecting to skiff…" };
+        out[0] = .{ .notice = connectionNotice() };
         return 1;
     };
     const room = out.len - 4;
@@ -572,6 +595,19 @@ fn sessionLines(out: []Line) usize {
         }
     }
     return count;
+}
+
+/// Why there is no list yet: the connection's failure, as libssh tells it, or that it is coming.
+/// Call with the lock.
+var notice_buf: [256]u8 = undefined;
+fn connectionNotice() []const u8 {
+    const connection = shared.connection orelse return "Connecting…";
+    const now = connection.status(&notice_buf);
+    return switch (now.state) {
+        .failed => if (now.problem.len > 0) now.problem else "Could not connect.",
+        .connecting => "Connecting…",
+        .ready => "Connecting to skiff…",
+    };
 }
 
 fn folded(snapshot: Snapshot, space: []const u8) bool {
@@ -1072,10 +1108,10 @@ fn columnProc(hwnd: HWND, msg: u32, wParam: WPARAM, lParam: LPARAM) callconv(.wi
     }
 }
 
-/// Opens, in a new tab of `host`, the session its column asked for: `ssh -t <server>` running
-/// `skiff open <name>` in the login shell (`remoteCommand`), and for a new session `skiff forget`
-/// and `skiff rename` first, as the Android Termarchy does; as an SSH profile (no shell
-/// integration, home as its directory).
+/// Opens, in a new tab of `host`, the session its column asked for: `skiff open <name>` in the
+/// login shell (`remoteCommand`), and for a new session `skiff forget` and `skiff rename` first,
+/// as the Android Termarchy does, in a terminal channel of the server's one connection; as an
+/// SSH profile (no shell integration, home as its directory).
 pub fn openPending(host: *Host) void {
     var name_buf: [128]u8 = undefined;
     var title_buf: [256]u8 = undefined;
@@ -1106,15 +1142,21 @@ pub fn openPending(host: *Host) void {
     defer alloc.free(script);
     const command = remoteCommand(alloc, script) catch return;
     defer alloc.free(command);
-    const ssh = sshExecutable(alloc) catch return;
-    defer alloc.free(ssh);
-    const ssh_z = alloc.dupeSentinel(u8, ssh, 0) catch return;
-    defer alloc.free(ssh_z);
-    const server_z = alloc.dupeSentinel(u8, current.get(), 0) catch return;
-    defer alloc.free(server_z);
+    // The tab's process relays its console to a pipe the app joins to a channel of the
+    // server's one connection (attach.zig): `termarchy.com +attach <pipe>`.
+    const connection = currentConnection() orelse return;
+    const pipe = attach.serve(alloc, connection, command) catch |err| {
+        log.warn("skiff session tab not served err={}", .{err});
+        return;
+    };
+    defer alloc.free(pipe);
+    const dir = std.process.executableDirPathAlloc(global.io(), alloc) catch return;
+    defer alloc.free(dir);
+    const relay = std.fs.path.joinZ(alloc, &.{ dir, "termarchy.com" }) catch return;
+    defer alloc.free(relay);
     const key = std.fmt.allocPrint(alloc, "skiff:{s}", .{name}) catch return;
     defer alloc.free(key);
-    const argv = [_][:0]const u8{ ssh_z, "-t", "-o", "ClearAllForwardings=yes", server_z, command };
+    const argv = [_][:0]const u8{ relay, "+attach", pipe };
     const profile: windows_shell.Profile = .{
         .kind = .ssh,
         .key = key,
