@@ -106,6 +106,7 @@ const chrome_layout = @import("win32/chrome_layout.zig");
 const gdi = @import("win32/gdi.zig");
 const c = @import("win32/consts.zig");
 const skiff = @import("win32/skiff.zig");
+const rdp = @import("win32/rdp.zig");
 const sys = @import("win32/sys.zig");
 const app_delivery = @import("win32/app_delivery.zig");
 const save_target = @import("win32/save_target.zig");
@@ -12828,6 +12829,10 @@ pub fn hostWindowProc(hwnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM) cal
         },
         c.WM_TERMARCHY_SKIFF_OPEN => {
             if (host) |v| skiff.openPending(v);
+            return 0;
+        },
+        c.WM_TERMARCHY_DESKTOP => {
+            if (host) |v| rdp.open(v);
             return 0;
         },
         c.WM_TERMARCHY_SETTINGS => {

@@ -281,7 +281,7 @@ fn acceptMain(connection: *sshconn.Connection, server: *std.Io.net.Server, forwa
 
 /// A forwarded client: what it sends goes to the channel (here), what comes back to it
 /// (`pumpOut`); either end closing ends both.
-fn pumpIn(client: std.Io.net.Stream, stream: *sshconn.Stream) void {
+pub fn pumpIn(client: std.Io.net.Stream, stream: *sshconn.Stream) void {
     const out = std.Thread.spawn(.{}, pumpOut, .{ client, stream }) catch {
         client.close(io());
         stream.close();

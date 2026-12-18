@@ -11,10 +11,14 @@
 //! session's space; a click opens the session in a new tab of that window
 //! (`ssh -t <server> skiff open <name>`). Under the sessions, the server's browser tabs
 //! (`browser.zig`), each opened in a window of its own.
+//!
+//! O menu do servidor tem também "Ecrã do PC": o ambiente de trabalho do servidor por RDP, numa
+//! janela própria (`rdp.zig`).
 
 const std = @import("std");
 const builtin = @import("builtin");
 const browser = @import("browser.zig");
+const rdp = @import("rdp.zig");
 const sshconn = @import("sshconn.zig");
 const attach = @import("attach.zig");
 const win32 = @import("../win32.zig");
@@ -192,6 +196,7 @@ fn chooseServer(server: []const u8) void {
     unlock();
     if (old_connection) |connection| connection.stop();
     browser.serverChanged();
+    rdp.serverChanged();
     saveServer(server);
     repaintColumns();
 }
@@ -311,7 +316,7 @@ fn connectionFor(now: Current) ?*sshconn.Connection {
 }
 
 /// The connection now, for a command or a tab; null without a server.
-fn currentConnection() ?*sshconn.Connection {
+pub fn currentConnection() ?*sshconn.Connection {
     lock();
     defer unlock();
     return shared.connection;
@@ -417,7 +422,7 @@ fn watch(connection: *sshconn.Connection, generation: u32) WatchResult {
 /// neither an interactive nor a login shell, so a PATH set in `~/.bash_profile` or after
 /// `~/.bashrc`'s interactive check (where `~/.local/bin`, skiff's usual place, tends to be)
 /// would be missing. The script goes in base64, so no quoting of its own survives two shells.
-fn remoteCommand(alloc: std.mem.Allocator, script: []const u8) ![:0]u8 {
+pub fn remoteCommand(alloc: std.mem.Allocator, script: []const u8) ![:0]u8 {
     const encoder = std.base64.standard.Encoder;
     const encoded = try alloc.alloc(u8, encoder.calcSize(script.len));
     defer alloc.free(encoded);
@@ -1038,6 +1043,7 @@ fn pickServer(column: HWND) void {
     defer _ = sys.DestroyMenu(menu);
     const current = currentServer();
     const disconnect_id: usize = 0xffff;
+    const desktop_id: usize = 0xfffe;
     for (hosts, 0..) |host, index| {
         var wide: [257:0]u16 = undefined;
         const len = std.unicode.utf8ToUtf16Le(wide[0 .. wide.len - 1], host.alias) catch continue;
@@ -1047,6 +1053,9 @@ fn pickServer(column: HWND) void {
     }
     if (hosts.len == 0) _ = sys.AppendMenuW(menu, c.MF_STRING | c.MF_GRAYED, 0, std.unicode.utf8ToUtf16LeStringLiteral("No hosts in .ssh\\config"));
     _ = sys.AppendMenuW(menu, c.MF_SEPARATOR, 0, null);
+    // O ambiente de trabalho do servidor por RDP (`rdp.zig`), só com um servidor escolhido.
+    const desktop_flags: u32 = if (current.server.len == 0) c.MF_GRAYED else 0;
+    _ = sys.AppendMenuW(menu, c.MF_STRING | desktop_flags, desktop_id, std.unicode.utf8ToUtf16LeStringLiteral(rdp.menu_label));
     const disconnect_flags: u32 = if (current.server.len == 0) c.MF_GRAYED else 0;
     _ = sys.AppendMenuW(menu, c.MF_STRING | disconnect_flags, disconnect_id, std.unicode.utf8ToUtf16LeStringLiteral("Disconnect"));
 
@@ -1056,6 +1065,12 @@ fn pickServer(column: HWND) void {
     const chosen: usize = @intCast(sys.TrackPopupMenu(menu, c.TPM_LEFTALIGN | c.TPM_TOPALIGN | c.TPM_RETURNCMD, point.x, point.y, 0, column, null));
     if (chosen == 0) return;
     if (chosen == disconnect_id) return chooseServer("");
+    if (chosen == desktop_id) {
+        // A janela da coluna abre-o: é ela que sabe a configuração (`rdp.open`).
+        const parent = sys.GetParent(column) orelse return;
+        _ = sys.PostMessageW(parent, c.WM_TERMARCHY_DESKTOP, 0, 0);
+        return;
+    }
     if (chosen <= hosts.len) chooseServer(hosts[chosen - 1].alias);
 }
 
