@@ -231,7 +231,7 @@ pub const WM_TERMARCHY_BROWSER_TITLE = WM_APP + 20;
 pub const WM_TERMARCHY_SETTINGS = WM_APP + 21;
 /// Termarchy: the skiff column's "New session" field lost the focus.
 pub const WM_TERMARCHY_SKIFF_EDIT_END = WM_APP + 22;
-/// Termarchy: abrir o "Ecrã do PC" do servidor, pedido pelo menu do servidor da coluna (`rdp.open`).
+/// Termarchy: abrir o "Ecrã do PC" do servidor, pedido pela sua linha na coluna (`rdp.open`).
 pub const WM_TERMARCHY_DESKTOP = WM_APP + 23;
 /// Termarchy: o túnel do "Ecrã do PC" está pronto e a janela liga o controlo RDP (`rdp.zig`).
 pub const WM_TERMARCHY_DESKTOP_READY = WM_APP + 24;

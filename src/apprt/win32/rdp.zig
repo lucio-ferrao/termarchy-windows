@@ -50,8 +50,8 @@ const log = std.log.scoped(.termarchy_desktop);
 /// O comando do servidor quando a configuração não diz outro.
 pub const default_command = "krdp-pedido";
 
-/// O nome da entrada no menu do servidor e o começo do título da janela.
-pub const menu_label = "Ecrã do PC";
+/// O rótulo da linha da coluna e o começo do título da janela.
+pub const label = "Desktop";
 
 const background: u32 = 0x00251818; // o #181825 da coluna, como COLORREF
 const text_color: u32 = 0x00b29993;
@@ -377,7 +377,7 @@ pub fn open(host: *Host) void {
         class_registered = true;
     }
     var title_buf: [512]u8 = undefined;
-    const title = std.fmt.bufPrint(&title_buf, "{s} — {s}", .{ menu_label, server.get() }) catch menu_label;
+    const title = std.fmt.bufPrint(&title_buf, "{s} — {s}", .{ label, server.get() }) catch label;
     var title_w: [512:0]u16 = undefined;
     const title_len = std.unicode.utf8ToUtf16Le(title_w[0 .. title_w.len - 1], title) catch 0;
     title_w[title_len] = 0;
@@ -444,7 +444,8 @@ fn prepare(desk: *Desk, listener: *?*std.Io.net.Server, asked: *bool) !void {
     };
 
     // 1. `<comando> start`, que responde numa linha JSON.
-    desk.show(.asking, "Asking the server for its desktop…");
+    // O `start` pode pedir primeiro uma aprovação no telemóvel (até um minuto).
+    desk.show(.asking, "Waiting for approval on the phone…");
     const command = try commandLine(alloc, desk, "start");
     defer alloc.free(command);
     const stream = try connection.open(.{ .exec = .{ .command = command } });

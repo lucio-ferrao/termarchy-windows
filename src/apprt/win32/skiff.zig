@@ -12,8 +12,8 @@
 //! (`ssh -t <server> skiff open <name>`). Under the sessions, the server's browser tabs
 //! (`browser.zig`), each opened in a window of its own.
 //!
-//! O menu do servidor tem também "Ecrã do PC": o ambiente de trabalho do servidor por RDP, numa
-//! janela própria (`rdp.zig`).
+//! Logo abaixo do servidor, a linha "Ecrã do PC": um clique mostra o ambiente de trabalho do
+//! servidor por RDP, numa janela própria (`rdp.zig`).
 
 const std = @import("std");
 const builtin = @import("builtin");
@@ -527,6 +527,8 @@ fn sessionName(title: []const u8, taken: []const Session, out: []u8) []const u8 
 /// The lines, painted top to bottom.
 const Line = union(enum) {
     server,
+    /// "Ecrã do PC" (`rdp.zig`).
+    desktop,
     heading: usize, // the first session of the space, for its name
     session: usize,
     tab: usize,
@@ -545,6 +547,8 @@ fn lines(tab_count: usize, out: []Line) usize {
     out[count] = .server;
     count += 1;
     if (shared.server.len == 0) return count;
+    out[count] = .desktop;
+    count += 1;
     count += sessionLines(out[count..]);
     for (0..tab_count) |index| {
         if (count + 3 >= out.len) break;
@@ -665,13 +669,13 @@ fn lineHeight(column: HWND, line: Line) i32 {
     return switch (line) {
         .heading => scaled(column, heading_height_96),
         .gap => scaled(column, gap_height_96),
-        .server, .session, .tab, .notice, .new_session, .settings => scaled(column, line_height_96),
+        .server, .desktop, .session, .tab, .notice, .new_session, .settings => scaled(column, line_height_96),
     };
 }
 
 fn hoverable(line: Line) bool {
     return switch (line) {
-        .server, .session, .tab, .new_session, .settings, .heading => true,
+        .server, .desktop, .session, .tab, .new_session, .settings, .heading => true,
         .notice, .gap => false,
     };
 }
@@ -770,6 +774,11 @@ fn draw(column: HWND, hdc: win32.HDC, client: RECT) void {
                 const server = shared.server.get();
                 drawIn(hdc, f.icon, "\u{E774}", &mark_rect, unknown_color, true);
                 if (server.len == 0) drawIn(hdc, f.text, "Connect to a server…", &text_rect, unknown_color, false) else drawIn(hdc, f.text, server, &text_rect, text_color, false);
+            },
+            .desktop => {
+                // O monitor do Segoe MDL2 Assets.
+                drawIn(hdc, f.icon, "\u{E7F4}", &mark_rect, unknown_color, true);
+                drawIn(hdc, f.text, rdp.label, &text_rect, text_color, false);
             },
             .heading => |at| {
                 const snapshot = shared.parsed.?.value;
@@ -880,6 +889,7 @@ const Fold = struct { script: [300]u8, len: usize };
 const Action = union(enum) {
     none,
     choose_server,
+    desktop,
     open_session,
     open_tab: OpenTab,
     fold: Fold,
@@ -891,6 +901,12 @@ fn click(column: HWND, y: i32) void {
     switch (decide(column, y)) {
         .none => {},
         .choose_server => pickServer(column),
+        .desktop => {
+            // A janela da coluna abre-o (ou traz para a frente o que já está aberto): é ela que
+            // sabe a configuração (`rdp.open`).
+            const parent = sys.GetParent(column) orelse return;
+            _ = sys.PostMessageW(parent, c.WM_TERMARCHY_DESKTOP, 0, 0);
+        },
         .open_session => {
             const parent = sys.GetParent(column) orelse return;
             _ = sys.PostMessageW(parent, c.WM_TERMARCHY_SKIFF_OPEN, 0, 0);
@@ -916,6 +932,7 @@ fn decide(column: HWND, y: i32) Action {
     if (index >= count) return .none;
     switch (buf[index]) {
         .server => return .choose_server,
+        .desktop => return .desktop,
         .notice, .gap => return .none,
         .settings => return .settings,
         .new_session => return .{ .new_session = lineTop(column, index, pages.len) },
@@ -1043,7 +1060,6 @@ fn pickServer(column: HWND) void {
     defer _ = sys.DestroyMenu(menu);
     const current = currentServer();
     const disconnect_id: usize = 0xffff;
-    const desktop_id: usize = 0xfffe;
     for (hosts, 0..) |host, index| {
         var wide: [257:0]u16 = undefined;
         const len = std.unicode.utf8ToUtf16Le(wide[0 .. wide.len - 1], host.alias) catch continue;
@@ -1053,9 +1069,6 @@ fn pickServer(column: HWND) void {
     }
     if (hosts.len == 0) _ = sys.AppendMenuW(menu, c.MF_STRING | c.MF_GRAYED, 0, std.unicode.utf8ToUtf16LeStringLiteral("No hosts in .ssh\\config"));
     _ = sys.AppendMenuW(menu, c.MF_SEPARATOR, 0, null);
-    // O ambiente de trabalho do servidor por RDP (`rdp.zig`), só com um servidor escolhido.
-    const desktop_flags: u32 = if (current.server.len == 0) c.MF_GRAYED else 0;
-    _ = sys.AppendMenuW(menu, c.MF_STRING | desktop_flags, desktop_id, std.unicode.utf8ToUtf16LeStringLiteral(rdp.menu_label));
     const disconnect_flags: u32 = if (current.server.len == 0) c.MF_GRAYED else 0;
     _ = sys.AppendMenuW(menu, c.MF_STRING | disconnect_flags, disconnect_id, std.unicode.utf8ToUtf16LeStringLiteral("Disconnect"));
 
@@ -1065,12 +1078,6 @@ fn pickServer(column: HWND) void {
     const chosen: usize = @intCast(sys.TrackPopupMenu(menu, c.TPM_LEFTALIGN | c.TPM_TOPALIGN | c.TPM_RETURNCMD, point.x, point.y, 0, column, null));
     if (chosen == 0) return;
     if (chosen == disconnect_id) return chooseServer("");
-    if (chosen == desktop_id) {
-        // A janela da coluna abre-o: é ela que sabe a configuração (`rdp.open`).
-        const parent = sys.GetParent(column) orelse return;
-        _ = sys.PostMessageW(parent, c.WM_TERMARCHY_DESKTOP, 0, 0);
-        return;
-    }
     if (chosen <= hosts.len) chooseServer(hosts[chosen - 1].alias);
 }
 

@@ -218,8 +218,8 @@ renderer: RendererBackend = .opengl,
 /// Restart all noctty processes to change this. Safe mode uses "system".
 @"windows-opengl-driver": enum { system, mesa } = .system,
 
-/// Termarchy: o comando que o "Ecrã do PC" (no menu do servidor da coluna do
-/// skiff) corre no servidor, na shell de login, para ligar e desligar o seu
+/// Termarchy: o comando que o "Ecrã do PC" (a linha logo abaixo do servidor,
+/// na coluna do skiff) corre no servidor, na shell de login, para ligar e desligar o seu
 /// servidor RDP: `<comando> start` liga-o só em 127.0.0.1 e escreve uma linha
 /// JSON `{"host","port","user","password","sha256"}` (ou `{"erro":"…"}`), e
 /// `<comando> stop` desliga-o. Por omissão, `krdp-pedido`.
