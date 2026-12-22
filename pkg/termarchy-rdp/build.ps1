@@ -1,5 +1,5 @@
 # Compila a termarchy-rdp.dll da janela "Desktop" (src/apprt/win32/rdp.zig) para Windows ARM64, com o
-# Visual Studio: o núcleo do FreeRDP 3 (winpr, libfreerdp e a parte comum do cliente, só com os
+# Visual Studio (o mais recente instalado): o núcleo do FreeRDP 3 (winpr, libfreerdp e a parte comum do cliente, só com os
 # canais que a janela usa) ligado estaticamente com termarchy_rdp.c, como a libtermarchy-rdp.so do
 # Termarchy para Android. O OpenSSL e o FFmpeg (só o libavcodec, para o H.264) vêm do vcpkg; o
 # FFmpeg fica em DLLs ao lado (arm64-windows-termarchy.cmake).
@@ -49,6 +49,10 @@ Invoke-Checked (Join-Path $vcpkgRoot "vcpkg.exe") @(
     "--clean-after-build", "--disable-metrics"
 )
 $deps = Join-Path $installRoot $Triplet
+# o CMake do vcpkg, que conhece o Visual Studio com que o vcpkg acabou de compilar
+$cmake = (& (Join-Path $vcpkgRoot "vcpkg.exe") fetch cmake --x-stderr-status | Select-Object -Last 1).Trim()
+if ($LASTEXITCODE -ne 0 -or -not (Test-Path $cmake)) { throw "vcpkg fetch cmake falhou" }
+& $cmake --version
 
 # 3. O FreeRDP, sem o cliente gráfico nem o servidor; canais: o dos canais dinâmicos, o do pipeline
 # gráfico, o do controlo do ecrã, o rdpdr (sem dispositivos: o FreeRDP 3 exige-o com a deteção
@@ -65,8 +69,9 @@ foreach ($options in Get-ChildItem -Path (Join-Path $freerdpSrc "channels") -Fil
     }
 }
 $freerdpPrefix = Join-Path $WorkDir "freerdp-prefix"
-$common = @("-G", "Visual Studio 17 2022", "-A", "ARM64", "-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded")
-Invoke-Checked cmake (@("-S", $freerdpSrc, "-B", (Join-Path $WorkDir "freerdp-build")) + $common + @(
+# o gerador por omissão do CMake é o Visual Studio mais recente instalado
+$common = @("-A", "ARM64", "-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded")
+Invoke-Checked $cmake (@("-S", $freerdpSrc, "-B", (Join-Path $WorkDir "freerdp-build")) + $common + @(
     "-DCMAKE_INSTALL_PREFIX=$freerdpPrefix", "-DCMAKE_PREFIX_PATH=$deps",
     "-DOPENSSL_ROOT_DIR=$deps", "-DOPENSSL_USE_STATIC_LIBS=ON", "-DOPENSSL_MSVC_STATIC_RT=ON",
     "-DBUILD_SHARED_LIBS=OFF", "-DWITH_OPENSSL=ON",
@@ -83,16 +88,16 @@ Invoke-Checked cmake (@("-S", $freerdpSrc, "-B", (Join-Path $WorkDir "freerdp-bu
     "-DWITH_VERBOSE_WINPR_ASSERT=OFF", "-DWITH_DEBUG_ALL=OFF", "-DBUILD_TESTING=OFF",
     "-DWITHOUT_FREERDP_3x_DEPRECATED=ON", "-DWITHOUT_WINPR_3x_DEPRECATED=ON"
 ) + $channelsOff)
-Invoke-Checked cmake @("--build", (Join-Path $WorkDir "freerdp-build"), "--config", "Release", "--parallel")
-Invoke-Checked cmake @("--install", (Join-Path $WorkDir "freerdp-build"), "--config", "Release")
+Invoke-Checked $cmake @("--build", (Join-Path $WorkDir "freerdp-build"), "--config", "Release", "--parallel")
+Invoke-Checked $cmake @("--install", (Join-Path $WorkDir "freerdp-build"), "--config", "Release")
 
 # 4. A DLL.
 $bridgeBuild = Join-Path $WorkDir "bridge-build"
-Invoke-Checked cmake (@("-S", $here, "-B", $bridgeBuild) + $common + @(
+Invoke-Checked $cmake (@("-S", $here, "-B", $bridgeBuild) + $common + @(
     "-DCMAKE_PREFIX_PATH=$freerdpPrefix;$deps", "-DOPENSSL_ROOT_DIR=$deps",
     "-DOPENSSL_USE_STATIC_LIBS=ON", "-DOPENSSL_MSVC_STATIC_RT=ON"
 ))
-Invoke-Checked cmake @("--build", $bridgeBuild, "--config", "Release")
+Invoke-Checked $cmake @("--build", $bridgeBuild, "--config", "Release")
 
 Copy-Item -Force (Join-Path $bridgeBuild "Release\termarchy-rdp.dll") $OutDir
 foreach ($dll in Get-ChildItem -Path (Join-Path $deps "bin") -Filter "av*.dll") {
