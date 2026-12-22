@@ -1,0 +1,14 @@
+{
+  "name": "termarchy-rdp",
+  "version-string": "1",
+  "description": "What termarchy-rdp.dll links besides FreeRDP: OpenSSL for TLS and FFmpeg's libavcodec for H.264 (build.ps1).",
+  "builtin-baseline": "9eec002df1cd109f8f104cd966a763daf9751489",
+  "dependencies": [
+    "openssl",
+    {
+      "name": "ffmpeg",
+      "default-features": false,
+      "features": ["avcodec"]
+    }
+  ]
+}

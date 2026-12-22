@@ -1,33 +1,30 @@
-//! Termarchy: "Ecrã do PC", o ambiente de trabalho do servidor por RDP, numa janela própria.
+//! Termarchy: "Desktop", o ambiente de trabalho do servidor por RDP, numa janela própria.
 //!
 //! O servidor tem um comando (`termarchy-desktop-command`, por omissão `krdp-pedido`) que liga o
 //! seu servidor RDP só em 127.0.0.1 e diz numa linha JSON onde, com que conta e com que
-//! certificado (`rdp_probe.Offer`). O caminho até lá é a ligação SSH do servidor que a coluna do
+//! certificado (`rdp_offer.Offer`). O caminho até lá é a ligação SSH do servidor que a coluna do
 //! skiff já tem (`sshconn.zig`): a app escuta numa porta livre de 127.0.0.1 deste PC e leva cada
 //! cliente por um canal `direct-tcpip` dessa ligação, como o browser faz com o seu `LocalForward`.
 //! Assim não há outra ligação SSH, nem outra aprovação da chave.
 //!
-//! O cliente RDP é o controlo ActiveX da Microsoft (mstscax.dll, o mesmo do mstsc), alojado numa
-//! janela da app pelo `AtlAxWin` do atl.dll do Windows e comandado só por `IDispatch` (pelos nomes
-//! das propriedades), sem copiar as tabelas de métodos das suas interfaces.
+//! O cliente RDP é o FreeRDP, na `termarchy-rdp.dll` ao lado do executável (pkg/termarchy-rdp), como
+//! no Termarchy para Android. O H.264 é descodificado pelo FFmpeg, por software: o descodificador do
+//! Windows (o do controlo RDP da Microsoft) só aceita até 4096×2304, e o ambiente de trabalho de
+//! vários monitores passa disso. O certificado só é aceite se a sua impressão SHA-256 for a que o
+//! comando deu: o FreeRDP compara-a e recusa qualquer outro, sem perguntar nada.
 //!
-//! O certificado: o controlo não aceita uma impressão para fixar. Antes de o ligar, a app abre ela
-//! própria uma ligação pelo mesmo túnel, negoceia o RDP com TLS 1.2 até ao certificado do servidor
-//! (`rdp_probe.probe`) e compara a sua impressão SHA-256 com a do comando; se não for a mesma, não
-//! liga. Depois, durante a ligação do controlo, compara a chave pública que ele recebe
-//! (`OnReceivedTSPublicKey`) com a desse certificado, e recusa-a se for outra; por isso o aviso do
-//! próprio controlo sobre o certificado (autoassinado) fica desligado (`AuthenticationLevel` 0).
+//! O fio de trabalho corre a ligação; cada quadro é copiado para a janela, que o desenha reduzido
+//! a caber nela. O rato e o teclado (por scancodes) vão do fio da interface para o servidor.
 //!
-//! Ao fechar a janela, o túnel acaba e o servidor recebe `<comando> stop`.
+//! Ao fechar a janela, a ligação e o túnel acabam e o servidor recebe `<comando> stop`.
 
 const std = @import("std");
 const win32 = @import("../win32.zig");
 const c = @import("consts.zig");
-const com = @import("../win32_uia/com.zig");
 const gdi = @import("gdi.zig");
 const global = @import("../../global.zig");
 const browser = @import("browser.zig");
-const probe = @import("rdp_probe.zig");
+const offer_mod = @import("rdp_offer.zig");
 const skiff = @import("skiff.zig");
 const sshconn = @import("sshconn.zig");
 const sys = @import("sys.zig");
@@ -41,9 +38,7 @@ const PAINTSTRUCT = win32.PAINTSTRUCT;
 const RECT = win32.RECT;
 const WNDCLASSEXW = win32.WNDCLASSEXW;
 const WPARAM = win32.WPARAM;
-const GUID = com.GUID;
-const HRESULT = com.HRESULT;
-const VARIANT = com.VARIANT;
+const HCURSOR = ?*anyopaque;
 
 const log = std.log.scoped(.termarchy_desktop);
 
@@ -58,221 +53,170 @@ const text_color: u32 = 0x00b29993;
 
 const WS_OVERLAPPEDWINDOW: u32 = 0x00CF0000;
 const DT_WORDBREAK: u32 = 0x00000010;
+const HALFTONE: i32 = 4;
+const COLORONCOLOR: i32 = 3;
+const SRCCOPY: u32 = 0x00CC0020;
+const LOAD_WITH_ALTERED_SEARCH_PATH: u32 = 0x00000008;
+
+// Os PTR_FLAGS_* do RDP (MS-RDPBCGR 2.2.8.1.1.3.1.1.3).
+const PTR_FLAGS_HWHEEL: u16 = 0x0400;
+const PTR_FLAGS_WHEEL: u16 = 0x0200;
+const PTR_FLAGS_MOVE: u16 = 0x0800;
+const PTR_FLAGS_DOWN: u16 = 0x8000;
+const PTR_FLAGS_BUTTON1: u16 = 0x1000; // esquerdo
+const PTR_FLAGS_BUTTON2: u16 = 0x2000; // direito
+const PTR_FLAGS_BUTTON3: u16 = 0x4000; // do meio
+
+/// O scancode do NumLock, que o Windows dá como estendido e o RDP não.
+const SCANCODE_NUMLOCK: u32 = 0x45;
+
+const BITMAPINFOHEADER = extern struct {
+    biSize: u32 = @sizeOf(BITMAPINFOHEADER),
+    biWidth: i32,
+    biHeight: i32,
+    biPlanes: u16 = 1,
+    biBitCount: u16 = 32,
+    biCompression: u32 = 0, // BI_RGB
+    biSizeImage: u32 = 0,
+    biXPelsPerMeter: i32 = 0,
+    biYPelsPerMeter: i32 = 0,
+    biClrUsed: u32 = 0,
+    biClrImportant: u32 = 0,
+};
+
+const ICONINFO = extern struct {
+    fIcon: i32,
+    xHotspot: u32,
+    yHotspot: u32,
+    hbmMask: ?*anyopaque,
+    hbmColor: ?*anyopaque,
+};
+
+extern "gdi32" fn StretchDIBits(hdc: win32.HDC, xDest: i32, yDest: i32, DestWidth: i32, DestHeight: i32, xSrc: i32, ySrc: i32, SrcWidth: i32, SrcHeight: i32, lpBits: ?*const anyopaque, lpbmi: *const BITMAPINFOHEADER, iUsage: u32, rop: u32) callconv(.winapi) i32;
+extern "gdi32" fn SetStretchBltMode(hdc: win32.HDC, mode: i32) callconv(.winapi) i32;
+extern "gdi32" fn CreateDIBSection(hdc: win32.HDC, pbmi: *const BITMAPINFOHEADER, usage: u32, bits: *?*anyopaque, section: ?*anyopaque, offset: u32) callconv(.winapi) ?*anyopaque;
+extern "gdi32" fn CreateBitmap(width: i32, height: i32, planes: u32, bits_per_pixel: u32, bits: ?*const anyopaque) callconv(.winapi) ?*anyopaque;
+extern "user32" fn CreateIconIndirect(info: *const ICONINFO) callconv(.winapi) HCURSOR;
+extern "user32" fn DestroyCursor(cursor: HCURSOR) callconv(.winapi) i32;
 
 fn io() std.Io {
     return global.io();
 }
 
 // ---------------------------------------------------------------------------------------------
-// COM: o pouco que é preciso para falar com o controlo por IDispatch e receber os seus eventos.
+// A termarchy-rdp.dll (pkg/termarchy-rdp/termarchy_rdp.h).
 
-const IID_IDispatch = GUID.parse("{00020400-0000-0000-C000-000000000046}");
-const IID_IConnectionPointContainer = GUID.parse("{B196B284-BAB4-101A-B69C-00AA00341D07}");
-const IID_NULL: GUID = .{ .Data1 = 0, .Data2 = 0, .Data3 = 0, .Data4 = @splat(0) };
-/// Os eventos do controlo (IMsTscAxEvents, uma dispinterface).
-const DIID_IMsTscAxEvents = GUID.parse("{336D5562-EFA8-482E-8CB3-C5C0FC7A7DB6}");
-
-/// As classes do controlo, da mais recente para a mais antiga, nas versões "NotSafeForScripting",
-/// que são as que deixam dar a palavra-passe em texto.
-const control_classes = [_][:0]const u16{
-    std.unicode.utf8ToUtf16LeStringLiteral("{A0C63C30-F08D-4AB4-907C-34905D770C7D}"), // MsRdpClient10NotSafeForScripting
-    std.unicode.utf8ToUtf16LeStringLiteral("{8B918B82-7985-4C24-89DF-C33AD2BBFBCD}"), // MsRdpClient9NotSafeForScripting
-    std.unicode.utf8ToUtf16LeStringLiteral("{A3BC03A0-041D-42E3-AD22-882B7865C9C5}"), // MsRdpClient8NotSafeForScripting
+const Callbacks = extern struct {
+    user: ?*anyopaque,
+    connected: *const fn (?*anyopaque) callconv(.c) void,
+    frame: *const fn (?*anyopaque, [*]const u8, u32, i32, i32, i32, i32, i32, i32) callconv(.c) void,
+    pointer: *const fn (?*anyopaque, ?[*]const u32, i32, i32, i32, i32) callconv(.c) void,
+    pointer_default: *const fn (?*anyopaque) callconv(.c) void,
 };
 
-/// As propriedades `AdvancedSettingsN` a tentar, da mais completa para a mais simples.
-const advanced_settings_names = [_][:0]const u16{
-    std.unicode.utf8ToUtf16LeStringLiteral("AdvancedSettings9"),
-    std.unicode.utf8ToUtf16LeStringLiteral("AdvancedSettings8"),
-    std.unicode.utf8ToUtf16LeStringLiteral("AdvancedSettings7"),
+const Lib = struct {
+    new: *const fn (*const Callbacks) callconv(.c) ?*anyopaque,
+    run: *const fn (?*anyopaque, [*:0]const u8, u16, [*:0]const u8, [*:0]const u8, [*:0]const u8, u32, u32, [*]u8, usize) callconv(.c) void,
+    stop: *const fn (?*anyopaque) callconv(.c) void,
+    free: *const fn (?*anyopaque) callconv(.c) void,
+    mouse: *const fn (?*anyopaque, u16, i32, i32) callconv(.c) void,
+    key: *const fn (?*anyopaque, c_int, u32) callconv(.c) void,
 };
 
-const DISPATCH_METHOD: u16 = 1;
-const DISPATCH_PROPERTYGET: u16 = 2;
-const DISPATCH_PROPERTYPUT: u16 = 4;
-const DISPID_PROPERTYPUT: i32 = -3;
-const LOCALE_USER_DEFAULT: u32 = 0x0400;
-const VT_BYREF: u16 = 0x4000;
-const VT_DISPATCH: u16 = 9;
-const S_OK: HRESULT = 0;
-const E_NOTIMPL: HRESULT = @bitCast(@as(u32, 0x80004001));
-const E_NOINTERFACE: HRESULT = @bitCast(@as(u32, 0x80004002));
+/// Só do fio da interface (`open`).
+var lib: ?Lib = null;
 
-// Os eventos que interessam (os DISPID da documentação de IMsTscAxEvents).
-const DISPID_CONNECTED: i32 = 2;
-const DISPID_LOGINCOMPLETE: i32 = 3;
-const DISPID_DISCONNECTED: i32 = 4;
-const DISPID_FATALERROR: i32 = 10;
-const DISPID_WARNING: i32 = 11;
-const DISPID_CONFIRMCLOSE: i32 = 15;
-const DISPID_RECEIVEDTSPUBLICKEY: i32 = 16;
-const DISPID_LOGONERROR: i32 = 22;
-
-const DISPPARAMS = extern struct {
-    rgvarg: ?[*]VARIANT,
-    rgdispidNamedArgs: ?[*]i32,
-    cArgs: u32,
-    cNamedArgs: u32,
-};
-
-const IDispatch = extern struct {
-    vtbl: *const Vtbl,
-
-    const Vtbl = extern struct {
-        QueryInterface: *const fn (*IDispatch, *const GUID, *?*anyopaque) callconv(.winapi) HRESULT,
-        AddRef: *const fn (*IDispatch) callconv(.winapi) u32,
-        Release: *const fn (*IDispatch) callconv(.winapi) u32,
-        GetTypeInfoCount: *const fn (*IDispatch, *u32) callconv(.winapi) HRESULT,
-        GetTypeInfo: *const fn (*IDispatch, u32, u32, *?*anyopaque) callconv(.winapi) HRESULT,
-        GetIDsOfNames: *const fn (*IDispatch, *const GUID, [*]const [*:0]const u16, u32, u32, [*]i32) callconv(.winapi) HRESULT,
-        Invoke: *const fn (*IDispatch, i32, *const GUID, u32, u16, *DISPPARAMS, ?*VARIANT, ?*anyopaque, ?*u32) callconv(.winapi) HRESULT,
+/// A DLL da pasta do executável (as do FFmpeg, ao lado dela, vêm com ela).
+fn loadLib() ?Lib {
+    if (lib) |loaded| return loaded;
+    var buf: [1024]u16 = undefined;
+    const exe = sys.getModuleFileNameW(null, &buf, buf.len - 32) catch return null;
+    const slash = std.mem.lastIndexOfScalar(u16, exe, '\\') orelse return null;
+    const name = std.unicode.utf8ToUtf16LeStringLiteral("termarchy-rdp.dll");
+    @memcpy(buf[slash + 1 ..][0..name.len], name);
+    buf[slash + 1 + name.len] = 0;
+    const module = sys.LoadLibraryExW(@ptrCast(&buf), null, LOAD_WITH_ALTERED_SEARCH_PATH) orelse {
+        log.warn("termarchy-rdp.dll not loaded", .{});
+        return null;
     };
-
-    fn release(self: *IDispatch) void {
-        _ = self.vtbl.Release(self);
-    }
-
-    /// Chama `name` (um método, ou uma propriedade a ler ou a escrever) com `args` pela ordem
-    /// normal; `result`, se não for nulo, recebe o que vier (o chamador faz VariantClear).
-    fn invoke(self: *IDispatch, name: [:0]const u16, flags: u16, args: []VARIANT, result: ?*VARIANT) HRESULT {
-        var dispid: i32 = 0;
-        const names = [_][*:0]const u16{name.ptr};
-        const found = self.vtbl.GetIDsOfNames(self, &IID_NULL, &names, 1, LOCALE_USER_DEFAULT, @ptrCast(&dispid));
-        if (found < 0) return found;
-        // O IDispatch quer os argumentos do último para o primeiro.
-        std.mem.reverse(VARIANT, args);
-        var put_id: i32 = DISPID_PROPERTYPUT;
-        var params: DISPPARAMS = .{
-            .rgvarg = if (args.len > 0) args.ptr else null,
-            .rgdispidNamedArgs = if (flags == DISPATCH_PROPERTYPUT) @ptrCast(&put_id) else null,
-            .cArgs = @intCast(args.len),
-            .cNamedArgs = if (flags == DISPATCH_PROPERTYPUT) 1 else 0,
-        };
-        return self.vtbl.Invoke(self, dispid, &IID_NULL, LOCALE_USER_DEFAULT, flags, &params, result, null, null);
-    }
-
-    /// Escreve uma propriedade; diz no registo (só o nome) se não deu.
-    fn put(self: *IDispatch, name: [:0]const u16, value: VARIANT) bool {
-        var args = [_]VARIANT{value};
-        const hr = self.invoke(name, DISPATCH_PROPERTYPUT, &args, null);
-        if (hr < 0) log.warn("rdp property not set name={f} hr=0x{x:0>8}", .{ std.unicode.fmtUtf16Le(name), @as(u32, @bitCast(hr)) });
-        return hr >= 0;
-    }
-
-    /// Lê uma propriedade que é outro objeto (como `AdvancedSettings9`).
-    fn getObject(self: *IDispatch, name: [:0]const u16) ?*IDispatch {
-        var result: VARIANT = .empty();
-        if (self.invoke(name, DISPATCH_PROPERTYGET, &.{}, &result) < 0) return null;
-        if (result.vt != VT_DISPATCH or result.value.unknown == null) {
-            _ = com.VariantClear(&result);
-            return null;
-        }
-        // Fica com a referência que veio no VARIANT.
-        return @ptrCast(@alignCast(result.value.unknown.?));
-    }
-
-    fn getInt(self: *IDispatch, name: [:0]const u16) ?i32 {
-        var result: VARIANT = .empty();
-        if (self.invoke(name, DISPATCH_PROPERTYGET, &.{}, &result) < 0) return null;
-        defer _ = com.VariantClear(&result);
-        return if (result.vt == com.VT_I4 or result.vt == 19 or result.vt == 22 or result.vt == 23) result.value.i4 else null;
-    }
-};
-
-const IConnectionPoint = extern struct {
-    vtbl: *const extern struct {
-        QueryInterface: *const fn (*IConnectionPoint, *const GUID, *?*anyopaque) callconv(.winapi) HRESULT,
-        AddRef: *const fn (*IConnectionPoint) callconv(.winapi) u32,
-        Release: *const fn (*IConnectionPoint) callconv(.winapi) u32,
-        GetConnectionInterface: *const fn (*IConnectionPoint, *GUID) callconv(.winapi) HRESULT,
-        GetConnectionPointContainer: *const fn (*IConnectionPoint, *?*anyopaque) callconv(.winapi) HRESULT,
-        Advise: *const fn (*IConnectionPoint, *Sink, *u32) callconv(.winapi) HRESULT,
-        Unadvise: *const fn (*IConnectionPoint, u32) callconv(.winapi) HRESULT,
-    },
-};
-
-const IConnectionPointContainer = extern struct {
-    vtbl: *const extern struct {
-        QueryInterface: *const fn (*IConnectionPointContainer, *const GUID, *?*anyopaque) callconv(.winapi) HRESULT,
-        AddRef: *const fn (*IConnectionPointContainer) callconv(.winapi) u32,
-        Release: *const fn (*IConnectionPointContainer) callconv(.winapi) u32,
-        EnumConnectionPoints: *const fn (*IConnectionPointContainer, *?*anyopaque) callconv(.winapi) HRESULT,
-        FindConnectionPoint: *const fn (*IConnectionPointContainer, *const GUID, *?*IConnectionPoint) callconv(.winapi) HRESULT,
-    },
-};
-
-extern "oleaut32" fn SysStringByteLen(bstr: ?[*]const u16) callconv(.winapi) u32;
-
-fn bstrFromUtf8(text: []const u8) com.BSTR {
-    var wide: [1024]u16 = undefined;
-    const len = std.unicode.utf8ToUtf16Le(&wide, text) catch return null;
-    defer std.crypto.secureZero(u16, wide[0..len]);
-    return com.SysAllocStringLen(&wide, @intCast(len));
-}
-
-/// O atl.dll do Windows (ATL 3), que regista a classe de janela `AtlAxWin`: uma janela que aloja
-/// um controlo ActiveX dado pelo seu CLSID no título, com o site OLE todo feito.
-const Atl = struct {
-    get_control: *const fn (HWND, *?*com.IUnknown) callconv(.winapi) HRESULT,
-};
-var atl: ?Atl = null;
-
-fn loadAtl() ?Atl {
-    if (atl) |loaded| return loaded;
-    const module = sys.LoadLibraryExW(
-        std.unicode.utf8ToUtf16LeStringLiteral("atl.dll"),
-        null,
-        0x00000800, // LOAD_LIBRARY_SEARCH_SYSTEM32
-    ) orelse return null;
-    const init: *const fn () callconv(.winapi) i32 = @ptrCast(@alignCast(sys.GetProcAddress(module, "AtlAxWinInit") orelse return null));
-    const get_control: *const fn (HWND, *?*com.IUnknown) callconv(.winapi) HRESULT = @ptrCast(@alignCast(sys.GetProcAddress(module, "AtlAxGetControl") orelse return null));
-    if (init() == 0) return null;
-    atl = .{ .get_control = get_control };
-    return atl;
+    lib = .{
+        .new = @ptrCast(@alignCast(sys.GetProcAddress(module, "termarchy_rdp_new") orelse return null)),
+        .run = @ptrCast(@alignCast(sys.GetProcAddress(module, "termarchy_rdp_run") orelse return null)),
+        .stop = @ptrCast(@alignCast(sys.GetProcAddress(module, "termarchy_rdp_stop") orelse return null)),
+        .free = @ptrCast(@alignCast(sys.GetProcAddress(module, "termarchy_rdp_free") orelse return null)),
+        .mouse = @ptrCast(@alignCast(sys.GetProcAddress(module, "termarchy_rdp_mouse") orelse return null)),
+        .key = @ptrCast(@alignCast(sys.GetProcAddress(module, "termarchy_rdp_key") orelse return null)),
+    };
+    return lib;
 }
 
 // ---------------------------------------------------------------------------------------------
-// O estado de um "Ecrã do PC": só um de cada vez, porque o comando do servidor serve um cliente.
+// O estado de uma janela "Desktop": só uma de cada vez, porque o comando do servidor serve um
+// cliente.
 
 const Stage = enum {
     /// A pedir ao servidor que ligue o RDP.
     asking,
-    /// A conferir o certificado.
-    checking,
-    /// O controlo está a ligar-se.
+    /// O FreeRDP está a ligar-se.
     connecting,
     connected,
     /// Acabou (falhou ou desligou-se): `message` diz porquê.
     ended,
 };
 
+/// O ponteiro que o servidor pediu.
+const Pointer = union(enum) {
+    default,
+    hidden,
+    custom: HCURSOR,
+
+    fn destroy(self: Pointer) void {
+        if (self == .custom) _ = DestroyCursor(self.custom);
+    }
+};
+
 const Desk = struct {
     hwnd: ?HWND = null,
     connection: ?*sshconn.Connection,
+    lib: Lib,
     command: [512]u8 = undefined,
     command_len: usize = 0,
     /// A janela (o fio da interface) e o fio de trabalho; o último a largar liberta.
     refs: std.atomic.Value(u32) = .init(2),
 
-    /// Guarda o que está abaixo, até `ready`.
+    /// Guarda o que está abaixo, até `pending_pointer`.
     mutex: std.Io.Mutex = .init,
     changed: std.Io.Condition = .init,
-    /// A janela fechou: o fio de trabalho larga o túnel e manda parar o RDP do servidor.
+    /// A janela fechou: o fio de trabalho acaba a ligação, larga o túnel e manda parar o RDP do
+    /// servidor.
     closing: bool = false,
     stage: Stage = .asking,
     message: [512]u8 = undefined,
     message_len: usize = 0,
     /// O canal que o fio de trabalho está a ler, para o fechar se a janela fechar entretanto.
     active: ?*sshconn.Stream = null,
-    /// O que o fio de trabalho deixou para o controlo, quando o túnel está pronto.
-    ready: ?Ready = null,
+    /// A ligação do FreeRDP enquanto corre; a entrada vai por ela.
+    handle: ?*anyopaque = null,
+    /// O ponteiro que o servidor pediu e a janela ainda não aplicou.
+    pending_pointer: ?Pointer = null,
+
+    /// Guarda o quadro, entre o fio da ligação, que o escreve, e a janela, que o desenha.
+    frame_mutex: std.Io.Mutex = .init,
+    pixels: []u8 = &.{},
+    frame_width: i32 = 0,
+    frame_height: i32 = 0,
+    /// Onde a janela desenhou o quadro da última vez.
+    fit: RECT = .{ .left = 0, .top = 0, .right = 0, .bottom = 0 },
 
     // Só do fio da interface.
-    ax: ?HWND = null,
-    control: ?*IDispatch = null,
-    point: ?*IConnectionPoint = null,
-    cookie: u32 = 0,
-    sink: ?*Sink = null,
+    pointer: Pointer = .default,
+    buttons: u16 = 0,
+    last_x: i32 = 0,
+    last_y: i32 = 0,
+    /// As teclas premidas (por scancode), para as largar quando a janela perde o foco.
+    pressed: std.StaticBitSet(512) = .empty,
+    /// O Ctrl esquerdo que o Windows inventa antes do AltGr ficou por mandar.
+    skipped_altgr_ctrl: bool = false,
 
     fn lock(self: *Desk) void {
         self.mutex.lockUncancelable(io());
@@ -284,7 +228,8 @@ const Desk = struct {
 
     fn release(self: *Desk) void {
         if (self.refs.fetchSub(1, .acq_rel) != 1) return;
-        if (self.ready) |*r| r.deinit();
+        if (self.pending_pointer) |p| p.destroy();
+        std.heap.page_allocator.free(self.pixels);
         std.heap.page_allocator.destroy(self);
     }
 
@@ -313,25 +258,23 @@ const Desk = struct {
         defer self.unlock();
         return self.closing;
     }
-};
 
-/// O que o controlo precisa para se ligar.
-const Ready = struct {
-    port: u16,
-    user: [256]u8 = undefined,
-    user_len: usize = 0,
-    password: [256]u8 = undefined,
-    password_len: usize = 0,
-    /// O certificado conferido, para comparar a chave que o controlo recebe.
-    certificate: []u8,
+    /// Manda o rato ou uma tecla pela ligação, se estiver a correr (fio da interface).
+    fn mouse(self: *Desk, flags: u16, x: i32, y: i32) void {
+        self.lock();
+        defer self.unlock();
+        if (self.handle) |h| self.lib.mouse(h, flags, x, y);
+    }
 
-    fn deinit(self: *Ready) void {
-        std.crypto.secureZero(u8, &self.password);
-        std.heap.page_allocator.free(self.certificate);
+    fn key(self: *Desk, down: bool, scancode: u32) void {
+        if (scancode < self.pressed.capacity()) self.pressed.setValue(scancode, down);
+        self.lock();
+        defer self.unlock();
+        if (self.handle) |h| self.lib.key(h, @intFromBool(down), scancode);
     }
 };
 
-/// O "Ecrã do PC" aberto, só do fio da interface.
+/// A janela "Desktop" aberta, só do fio da interface.
 var current: ?*Desk = null;
 var class_registered = false;
 const class_name = std.unicode.utf8ToUtf16LeStringLiteral("termarchy.desktop");
@@ -348,9 +291,10 @@ pub fn open(host: *Host) void {
     if (server.len == 0) return;
     const command = host.app.config.@"termarchy-desktop-command" orelse default_command;
     if (std.mem.trim(u8, command, " \t").len == 0 or command.len > 512) return;
+    const loaded = loadLib();
 
     const desk = std.heap.page_allocator.create(Desk) catch return;
-    desk.* = .{ .connection = skiff.currentConnection() };
+    desk.* = .{ .connection = skiff.currentConnection(), .lib = loaded orelse undefined };
     @memcpy(desk.command[0..command.len], command);
     desk.command_len = command.len;
 
@@ -364,7 +308,7 @@ pub fn open(host: *Host) void {
             .cbWndExtra = 0,
             .hInstance = hinstance,
             .hIcon = win32.loadAppIcon(hinstance, false),
-            .hCursor = sys.LoadCursorW(null, c.IDC_ARROW),
+            .hCursor = null, // WM_SETCURSOR
             .hbrBackground = null,
             .lpszMenuName = null,
             .lpszClassName = class_name,
@@ -381,13 +325,18 @@ pub fn open(host: *Host) void {
     var title_w: [512:0]u16 = undefined;
     const title_len = std.unicode.utf8ToUtf16Le(title_w[0 .. title_w.len - 1], title) catch 0;
     title_w[title_len] = 0;
-    // WS_CLIPCHILDREN: a janela não pinta por cima do controlo.
-    const hwnd = sys.CreateWindowExW(0, class_name, &title_w, WS_OVERLAPPEDWINDOW | c.WS_CLIPCHILDREN, c.CW_USEDEFAULT, c.CW_USEDEFAULT, 1440, 900, null, null, hinstance, desk) orelse {
+    const hwnd = sys.CreateWindowExW(0, class_name, &title_w, WS_OVERLAPPEDWINDOW, c.CW_USEDEFAULT, c.CW_USEDEFAULT, 1440, 900, null, null, hinstance, desk) orelse {
         std.heap.page_allocator.destroy(desk);
         return;
     };
     desk.hwnd = hwnd;
     current = desk;
+    if (loaded == null) {
+        desk.show(.ended, "termarchy-rdp.dll, the Remote Desktop client, is missing next to termarchy.exe.");
+        _ = desk.refs.fetchSub(1, .acq_rel); // o fio de trabalho que não há
+        _ = sys.ShowWindow(hwnd, c.SW_SHOW);
+        return;
+    }
     const worker = std.Thread.spawn(.{}, deskMain, .{desk}) catch {
         desk.show(.ended, "Could not start.");
         _ = desk.refs.fetchSub(1, .acq_rel); // o fio de trabalho que não houve
@@ -407,8 +356,8 @@ pub fn serverChanged() void {
 }
 
 // ---------------------------------------------------------------------------------------------
-// O fio de trabalho: pedir o RDP ao servidor, conferir o certificado, abrir o túnel; e, quando a
-// janela fechar, desfazer tudo.
+// O fio de trabalho: pedir o RDP ao servidor, abrir o túnel, correr a ligação; e, quando a janela
+// fechar, desfazer tudo.
 
 fn deskMain(desk: *Desk) void {
     const role_scope = thread_role.enter(.{ .worker = "desktop" });
@@ -434,7 +383,7 @@ fn deskMain(desk: *Desk) void {
     if (asked) runCommand(desk, "stop");
 }
 
-/// Os passos até o túnel estar pronto; `asked` diz se o servidor chegou a ser chamado (e por isso
+/// Os passos até a ligação acabar; `asked` diz se o servidor chegou a ser chamado (e por isso
 /// precisa do `stop` no fim).
 fn prepare(desk: *Desk, listener: *?*std.Io.net.Server, asked: *bool) !void {
     const alloc = std.heap.page_allocator;
@@ -460,7 +409,7 @@ fn prepare(desk: *Desk, listener: *?*std.Io.net.Server, asked: *bool) !void {
 
     var arena: std.heap.ArenaAllocator = .init(alloc);
     defer arena.deinit();
-    const offer = switch (probe.parseOffer(arena.allocator(), output.items)) {
+    const offer = switch (offer_mod.parseOffer(arena.allocator(), output.items)) {
         .offer => |offer| offer,
         .refused => |why| {
             var buf: [512]u8 = undefined;
@@ -480,43 +429,7 @@ fn prepare(desk: *Desk, listener: *?*std.Io.net.Server, asked: *bool) !void {
         },
     };
 
-    // 2. O certificado, pelo mesmo caminho que o controlo vai usar.
-    desk.show(.checking, "Checking the server's certificate…");
-    const certificate = check: {
-        const forward = try connection.open(.{ .forward = .{ .host = offer.host, .port = offer.port } });
-        desk.lock();
-        desk.active = forward;
-        desk.unlock();
-        defer {
-            desk.lock();
-            desk.active = null;
-            desk.unlock();
-            forward.close();
-            forward.release();
-        }
-        var random: [32]u8 = undefined;
-        io().random(&random);
-        const transport: StreamTransport = .{ .stream = forward };
-        break :check probe.probe(alloc, &transport, &random) catch |err| {
-            if (desk.isClosing()) return;
-            var buf: [256]u8 = undefined;
-            desk.show(.ended, std.fmt.bufPrint(&buf, "Could not read the RDP server's certificate ({s}).", .{@errorName(err)}) catch "Could not read the certificate.");
-            return;
-        };
-    };
-    var keep_certificate = false;
-    defer if (!keep_certificate) alloc.free(certificate);
-    if (!probe.fingerprintMatches(certificate, &offer.sha256)) {
-        log.warn("desktop certificate fingerprint mismatch", .{});
-        desk.show(.ended, "The RDP server's certificate is not the one the server announced: not connecting.");
-        return;
-    }
-    if (probe.publicKey(certificate) == null) {
-        desk.show(.ended, "The RDP server's certificate has no public key that can be read.");
-        return;
-    }
-
-    // 3. O túnel: uma porta livre de 127.0.0.1 deste PC, cada cliente num canal até ao servidor.
+    // 2. O túnel: uma porta livre de 127.0.0.1 deste PC, cada cliente num canal até ao servidor.
     const address = try std.Io.net.IpAddress.parse("127.0.0.1", 0);
     const server = try alloc.create(std.Io.net.Server);
     server.* = address.listen(io(), .{}) catch |err| {
@@ -531,21 +444,56 @@ fn prepare(desk: *Desk, listener: *?*std.Io.net.Server, asked: *bool) !void {
     const thread = try std.Thread.spawn(.{}, acceptMain, .{ connection, server, target });
     thread.detach();
 
-    // 4. Tudo pronto: a janela liga o controlo.
-    var ready: Ready = .{ .port = server.socket.address.getPort(), .certificate = certificate };
-    if (offer.user.len > ready.user.len or offer.password.len > ready.password.len) return error.NameTooLong;
-    @memcpy(ready.user[0..offer.user.len], offer.user);
-    ready.user_len = offer.user.len;
-    @memcpy(ready.password[0..offer.password.len], offer.password);
-    ready.password_len = offer.password.len;
-    keep_certificate = true;
+    // 3. A ligação, até acabar.
+    const user = try arena.allocator().dupeSentinel(u8, offer.user, 0);
+    const password = try arena.allocator().dupeSentinel(u8, offer.password, 0);
+    defer std.crypto.secureZero(u8, password);
+    var sha256: [65]u8 = undefined;
+    @memcpy(sha256[0..64], &offer.sha256);
+    sha256[64] = 0;
+    connect(desk, server.socket.address.getPort(), user, password, sha256[0..64 :0]);
+}
+
+/// Corre a ligação do FreeRDP até acabar, e diz na janela porquê.
+fn connect(desk: *Desk, port: u16, user: [:0]const u8, password: [:0]const u8, sha256: [:0]const u8) void {
+    const callbacks: Callbacks = .{
+        .user = desk,
+        .connected = &onConnected,
+        .frame = &onFrame,
+        .pointer = &onPointer,
+        .pointer_default = &onPointerDefault,
+    };
+    const handle = desk.lib.new(&callbacks) orelse return desk.show(.ended, "The Remote Desktop client did not start.");
+    defer desk.lib.free(handle);
+
+    var width: u32 = 1440;
+    var height: u32 = 900;
     desk.lock();
-    desk.ready = ready;
-    desk.stage = .connecting;
-    desk.message_len = 0;
-    const hwnd = desk.hwnd;
+    if (desk.closing) {
+        desk.unlock();
+        return;
+    }
+    desk.handle = handle;
+    if (desk.hwnd) |hwnd| {
+        var client: RECT = undefined;
+        _ = sys.GetClientRect(hwnd, &client);
+        width = @intCast(std.math.clamp(client.right, 200, 8192));
+        height = @intCast(std.math.clamp(client.bottom, 200, 8192));
+    }
     desk.unlock();
-    if (hwnd) |h| _ = sys.PostMessageW(h, c.WM_TERMARCHY_DESKTOP_READY, 0, 0);
+    desk.show(.connecting, "");
+
+    var reason: [512]u8 = @splat(0);
+    desk.lib.run(handle, "127.0.0.1", port, user.ptr, password.ptr, sha256.ptr, width, height, &reason, reason.len);
+
+    desk.lock();
+    desk.handle = null;
+    const closing = desk.closing;
+    desk.unlock();
+    if (closing) return;
+    const text = std.mem.sliceTo(&reason, 0);
+    desk.show(.ended, if (text.len > 0) text else "Disconnected.");
+    setPointer(desk, .default);
 }
 
 /// `<comando> <ação>` na shell de login do servidor (`skiff.remoteCommand`).
@@ -594,19 +542,6 @@ fn readAll(desk: *Desk, stream: *sshconn.Stream, out: *std.ArrayList(u8), limit:
     return stream.exitStatus();
 }
 
-/// Um canal do `sshconn` com o `read`/`writeAll` que `rdp_probe.probe` usa.
-const StreamTransport = struct {
-    stream: *sshconn.Stream,
-
-    pub fn read(self: *const StreamTransport, buf: []u8) !usize {
-        return self.stream.read(buf);
-    }
-
-    pub fn writeAll(self: *const StreamTransport, bytes: []const u8) !void {
-        try self.stream.write(bytes);
-    }
-};
-
 /// Onde o servidor liga cada cliente do túnel.
 const Target = struct {
     host: [256]u8 = undefined,
@@ -635,273 +570,116 @@ fn acceptMain(connection: *sshconn.Connection, server: *std.Io.net.Server, targe
 }
 
 // ---------------------------------------------------------------------------------------------
-// A janela e o controlo (fio da interface).
+// As callbacks da ligação (no fio que corre `connect`).
 
-/// Cria o controlo RDP na janela, dá-lhe a ligação e liga-o.
-fn startControl(desk: *Desk, hwnd: HWND) void {
+fn deskFrom(user: ?*anyopaque) *Desk {
+    return @ptrCast(@alignCast(user.?));
+}
+
+fn onConnected(user: ?*anyopaque) callconv(.c) void {
+    deskFrom(user).show(.connected, "");
+}
+
+/// Copia o retângulo que mudou para o quadro da janela e pede-lhe que o volte a desenhar.
+fn onFrame(user: ?*anyopaque, pixels: [*]const u8, stride: u32, width: i32, height: i32, x: i32, y: i32, w: i32, h: i32) callconv(.c) void {
+    const desk = deskFrom(user);
+    if (width <= 0 or height <= 0) return;
+    const row_bytes: usize = 4 * @as(usize, @intCast(width));
+    desk.frame_mutex.lockUncancelable(io());
+    var dirty: RECT = .{ .left = 0, .top = 0, .right = 0, .bottom = 0 };
+    resized: {
+        if (desk.frame_width == width and desk.frame_height == height) break :resized;
+        const fresh = std.heap.page_allocator.alloc(u8, row_bytes * @as(usize, @intCast(height))) catch {
+            desk.frame_mutex.unlock(io());
+            return;
+        };
+        std.heap.page_allocator.free(desk.pixels);
+        desk.pixels = fresh;
+        desk.frame_width = width;
+        desk.frame_height = height;
+        // O quadro novo copia-se todo.
+        for (0..@intCast(height)) |row| {
+            @memcpy(fresh[row * row_bytes ..][0..row_bytes], pixels[row * stride ..][0..row_bytes]);
+        }
+        dirty = .{ .left = 0, .top = 0, .right = width, .bottom = height };
+    }
+    if (dirty.right == 0) {
+        const left: usize = @intCast(x);
+        const bytes: usize = 4 * @as(usize, @intCast(w));
+        var row: usize = @intCast(y);
+        while (row < @as(usize, @intCast(y + h))) : (row += 1) {
+            @memcpy(desk.pixels[row * row_bytes + 4 * left ..][0..bytes], pixels[row * stride + 4 * left ..][0..bytes]);
+        }
+        dirty = .{ .left = x, .top = y, .right = x + w, .bottom = y + h };
+    }
+    // O retângulo na janela, com a margem de um píxel que a redução espalha.
+    const fit = desk.fit;
+    desk.frame_mutex.unlock(io());
     desk.lock();
-    var ready = desk.ready orelse {
-        desk.unlock();
-        return;
-    };
+    const hwnd = desk.hwnd;
     desk.unlock();
-
-    const loaded = loadAtl() orelse return desk.show(.ended, "This Windows has no atl.dll to host the Remote Desktop control.");
-    var client: RECT = undefined;
-    _ = sys.GetClientRect(hwnd, &client);
-    const hinstance = sys.GetModuleHandleW(null);
-    const ax = for (control_classes) |class| {
-        if (sys.CreateWindowExW(0, std.unicode.utf8ToUtf16LeStringLiteral("AtlAxWin"), class.ptr, c.WS_CHILD | c.WS_VISIBLE, 0, 0, client.right, client.bottom, hwnd, null, hinstance, null)) |made| break made;
-    } else return desk.show(.ended, "The Remote Desktop control (mstscax.dll) did not load.");
-    desk.ax = ax;
-
-    var unknown: ?*com.IUnknown = null;
-    if (loaded.get_control(ax, &unknown) < 0 or unknown == null) return desk.show(.ended, "The Remote Desktop control did not start.");
-    defer _ = unknown.?.vtbl.Release(unknown.?);
-    var dispatch: ?*anyopaque = null;
-    if (unknown.?.vtbl.QueryInterface(unknown.?, &IID_IDispatch, &dispatch) < 0 or dispatch == null) return desk.show(.ended, "The Remote Desktop control cannot be driven.");
-    const control: *IDispatch = @ptrCast(@alignCast(dispatch.?));
-    desk.control = control;
-    advise(desk, unknown.?);
-
-    const L = std.unicode.utf8ToUtf16LeStringLiteral;
-    const server_name = com.SysAllocString(L("127.0.0.1"));
-    defer com.SysFreeString(server_name);
-    const user = bstrFromUtf8(ready.user[0..ready.user_len]);
-    defer com.SysFreeString(user);
-    const password = bstrFromUtf8(ready.password[0..ready.password_len]);
-    defer {
-        if (password) |p| std.crypto.secureZero(u16, p[0..com.SysStringLen(p)]);
-        com.SysFreeString(password);
-    }
-    std.crypto.secureZero(u8, &ready.password);
-    desk.lock();
-    if (desk.ready) |*r| std.crypto.secureZero(u8, &r.password);
-    desk.unlock();
-
-    var ok = control.put(L("Server"), .fromBstr(server_name));
-    ok = control.put(L("UserName"), .fromBstr(user)) and ok;
-    // O tamanho pedido; o servidor do KDE manda o do seu ecrã, que o SmartSizing ajusta à janela.
-    _ = control.put(L("DesktopWidth"), .fromI4(std.math.clamp(client.right, 200, 8192)));
-    _ = control.put(L("DesktopHeight"), .fromI4(std.math.clamp(client.bottom, 200, 8192)));
-    _ = control.put(L("ColorDepth"), .fromI4(32));
-    const settings = for (advanced_settings_names) |name| {
-        if (control.getObject(name)) |found| break found;
-    } else return desk.show(.ended, "The Remote Desktop control has no advanced settings.");
-    defer settings.release();
-    ok = settings.put(L("RDPPort"), .fromI4(ready.port)) and ok;
-    ok = settings.put(L("ClearTextPassword"), .fromBstr(password)) and ok;
-    // CredSSP (NLA), que o KRdp usa; o certificado confere-se aqui (`OnReceivedTSPublicKey`), por
-    // isso o controlo não avisa nem pergunta nada sobre ele.
-    _ = settings.put(L("EnableCredSspSupport"), .fromBool(true));
-    _ = settings.put(L("AuthenticationLevel"), .fromI4(0));
-    ok = settings.put(L("NotifyTSPublicKey"), .fromBool(true)) and ok;
-    _ = settings.put(L("SmartSizing"), .fromBool(true));
-    _ = settings.put(L("RedirectClipboard"), .fromBool(true));
-    if (!ok) return desk.show(.ended, "The Remote Desktop control did not take the connection's settings.");
-
-    desk.show(.connecting, "");
-    if (control.invoke(L("Connect"), DISPATCH_METHOD, &.{}, null) < 0) return desk.show(.ended, "The Remote Desktop control did not connect.");
-    _ = sys.SetFocus(ax);
-}
-
-/// Liga o `Sink` aos eventos do controlo.
-fn advise(desk: *Desk, unknown: *com.IUnknown) void {
-    var raw: ?*anyopaque = null;
-    if (unknown.vtbl.QueryInterface(unknown, &IID_IConnectionPointContainer, &raw) < 0 or raw == null) return;
-    const container: *IConnectionPointContainer = @ptrCast(@alignCast(raw.?));
-    defer _ = container.vtbl.Release(container);
-    var point: ?*IConnectionPoint = null;
-    if (container.vtbl.FindConnectionPoint(container, &DIID_IMsTscAxEvents, &point) < 0 or point == null) return;
-    const sink = std.heap.page_allocator.create(Sink) catch {
-        _ = point.?.vtbl.Release(point.?);
+    const target = hwnd orelse return;
+    const fw = fit.right - fit.left;
+    const fh = fit.bottom - fit.top;
+    if (fw <= 0 or fh <= 0) {
+        _ = sys.InvalidateRect(target, null, 0);
         return;
+    }
+    const rect: RECT = .{
+        .left = fit.left + @divTrunc(dirty.left * fw, width) - 2,
+        .top = fit.top + @divTrunc(dirty.top * fh, height) - 2,
+        .right = fit.left + @divTrunc(dirty.right * fw + width - 1, width) + 2,
+        .bottom = fit.top + @divTrunc(dirty.bottom * fh + height - 1, height) + 2,
     };
-    sink.* = .{ .vtbl = &sink_vtbl, .refs = 1, .desk = desk };
-    if (point.?.vtbl.Advise(point.?, sink, &desk.cookie) < 0) {
-        _ = point.?.vtbl.Release(point.?);
-        _ = sinkRelease(sink);
-        return;
-    }
-    desk.point = point;
-    desk.sink = sink;
+    _ = sys.InvalidateRect(target, &rect, 0);
 }
 
-/// Larga o controlo e a sua janela; a janela do ecrã passa a mostrar `message`.
-fn dropControl(desk: *Desk) void {
-    if (desk.point) |point| {
-        _ = point.vtbl.Unadvise(point, desk.cookie);
-        _ = point.vtbl.Release(point);
-        desk.point = null;
-    }
-    if (desk.sink) |sink| {
-        sink.desk_gone = true;
-        _ = sinkRelease(sink);
-        desk.sink = null;
-    }
-    if (desk.control) |control| {
-        control.release();
-        desk.control = null;
-    }
-    if (desk.ax) |ax| {
-        desk.ax = null;
-        _ = sys.DestroyWindow(ax);
-    }
+fn onPointer(user: ?*anyopaque, pixels: ?[*]const u32, width: i32, height: i32, hot_x: i32, hot_y: i32) callconv(.c) void {
+    const desk = deskFrom(user);
+    const bgra = pixels orelse return setPointer(desk, .hidden);
+    const cursor = makeCursor(bgra, width, height, hot_x, hot_y) orelse return setPointer(desk, .default);
+    setPointer(desk, .{ .custom = cursor });
 }
 
-// Os eventos do controlo: um IDispatch nosso, que só olha para os DISPID.
-
-const Sink = extern struct {
-    vtbl: *const SinkVtbl,
-    refs: u32,
-    desk: *Desk,
-    /// A janela já largou o controlo: os eventos que ainda venham não lhe tocam.
-    desk_gone: bool = false,
-};
-
-const SinkVtbl = extern struct {
-    QueryInterface: *const fn (*Sink, *const GUID, *?*anyopaque) callconv(.winapi) HRESULT,
-    AddRef: *const fn (*Sink) callconv(.winapi) u32,
-    Release: *const fn (*Sink) callconv(.winapi) u32,
-    GetTypeInfoCount: *const fn (*Sink, *u32) callconv(.winapi) HRESULT,
-    GetTypeInfo: *const fn (*Sink, u32, u32, *?*anyopaque) callconv(.winapi) HRESULT,
-    GetIDsOfNames: *const fn (*Sink, *const GUID, [*]const [*:0]const u16, u32, u32, [*]i32) callconv(.winapi) HRESULT,
-    Invoke: *const fn (*Sink, i32, *const GUID, u32, u16, *DISPPARAMS, ?*VARIANT, ?*anyopaque, ?*u32) callconv(.winapi) HRESULT,
-};
-
-const sink_vtbl: SinkVtbl = .{
-    .QueryInterface = &sinkQueryInterface,
-    .AddRef = &sinkAddRef,
-    .Release = &sinkRelease,
-    .GetTypeInfoCount = &sinkGetTypeInfoCount,
-    .GetTypeInfo = &sinkGetTypeInfo,
-    .GetIDsOfNames = &sinkGetIDsOfNames,
-    .Invoke = &sinkInvoke,
-};
-
-fn sinkQueryInterface(self: *Sink, riid: *const GUID, out: *?*anyopaque) callconv(.winapi) HRESULT {
-    if (std.meta.eql(riid.*, com.IID_IUnknown) or std.meta.eql(riid.*, IID_IDispatch) or std.meta.eql(riid.*, DIID_IMsTscAxEvents)) {
-        self.refs += 1;
-        out.* = self;
-        return S_OK;
-    }
-    out.* = null;
-    return E_NOINTERFACE;
+fn onPointerDefault(user: ?*anyopaque) callconv(.c) void {
+    setPointer(deskFrom(user), .default);
 }
 
-fn sinkAddRef(self: *Sink) callconv(.winapi) u32 {
-    self.refs += 1;
-    return self.refs;
-}
-
-fn sinkRelease(self: *Sink) callconv(.winapi) u32 {
-    self.refs -= 1;
-    const left = self.refs;
-    if (left == 0) std.heap.page_allocator.destroy(self);
-    return left;
-}
-
-fn sinkGetTypeInfoCount(_: *Sink, count: *u32) callconv(.winapi) HRESULT {
-    count.* = 0;
-    return S_OK;
-}
-
-fn sinkGetTypeInfo(_: *Sink, _: u32, _: u32, out: *?*anyopaque) callconv(.winapi) HRESULT {
-    out.* = null;
-    return E_NOTIMPL;
-}
-
-fn sinkGetIDsOfNames(_: *Sink, _: *const GUID, _: [*]const [*:0]const u16, _: u32, _: u32, _: [*]i32) callconv(.winapi) HRESULT {
-    return E_NOTIMPL;
-}
-
-/// O argumento `index` (pela ordem da assinatura) de um evento com `count` argumentos.
-fn eventArg(params: *const DISPPARAMS, count: u32, index: u32) ?*VARIANT {
-    if (params.cArgs != count or index >= count) return null;
-    const args = params.rgvarg orelse return null;
-    return &args[count - 1 - index];
-}
-
-fn argInt(arg: ?*VARIANT) i32 {
-    const v = arg orelse return 0;
-    return if (v.vt & VT_BYREF != 0) 0 else v.value.i4;
-}
-
-/// Um `VARIANT_BOOL*` de saída de um evento.
-fn setOutBool(arg: ?*VARIANT, value: bool) void {
-    const v = arg orelse return;
-    if (v.vt != (com.VT_BOOL | VT_BYREF)) return;
-    const target: ?*i16 = @ptrCast(@alignCast(v.value.record.value));
-    if (target) |t| t.* = if (value) com.VARIANT_TRUE else com.VARIANT_FALSE;
-}
-
-fn sinkInvoke(self: *Sink, dispid: i32, _: *const GUID, _: u32, _: u16, params: *DISPPARAMS, _: ?*VARIANT, _: ?*anyopaque, _: ?*u32) callconv(.winapi) HRESULT {
-    if (self.desk_gone) return S_OK;
-    const desk = self.desk;
-    switch (dispid) {
-        DISPID_CONNECTED => desk.show(.connected, ""),
-        DISPID_LOGINCOMPLETE => log.info("desktop login complete", .{}),
-        DISPID_RECEIVEDTSPUBLICKEY => {
-            const key_arg = eventArg(params, 2, 0);
-            const shown: []const u8 = if (key_arg) |v| (if (v.vt == com.VT_BSTR) bstrBytes(v.value.bstr) else &.{}) else &.{};
-            const same = sameKey(desk, shown);
-            if (!same) {
-                log.warn("desktop public key mismatch shown_len={d}", .{shown.len});
-                desk.show(.ended, "The key the RDP server presented is not the one of the certificate checked before: not connecting.");
-            }
-            setOutBool(eventArg(params, 2, 1), same);
-        },
-        DISPID_CONFIRMCLOSE => setOutBool(eventArg(params, 1, 0), true),
-        DISPID_DISCONNECTED => {
-            const reason = argInt(eventArg(params, 1, 0));
-            disconnected(desk, reason);
-        },
-        DISPID_FATALERROR => {
-            var buf: [128]u8 = undefined;
-            desk.show(.ended, std.fmt.bufPrint(&buf, "The Remote Desktop control failed (error {d}).", .{argInt(eventArg(params, 1, 0))}) catch "The Remote Desktop control failed.");
-            if (desk.hwnd) |h| _ = sys.PostMessageW(h, c.WM_TERMARCHY_DESKTOP_ENDED, 0, 0);
-        },
-        DISPID_WARNING => log.info("desktop warning code={d}", .{argInt(eventArg(params, 1, 0))}),
-        DISPID_LOGONERROR => log.info("desktop logon event code={d}", .{argInt(eventArg(params, 1, 0))}),
-        else => {},
-    }
-    return S_OK;
-}
-
-fn bstrBytes(bstr: com.BSTR) []const u8 {
-    const value = bstr orelse return &.{};
-    const bytes: [*]const u8 = @ptrCast(value);
-    return bytes[0..SysStringByteLen(value)];
-}
-
-/// Se a chave que o controlo recebeu é a do certificado conferido.
-fn sameKey(desk: *Desk, shown: []const u8) bool {
+/// Deixa o ponteiro para a janela aplicar (qualquer fio).
+fn setPointer(desk: *Desk, pointer: Pointer) void {
     desk.lock();
-    defer desk.unlock();
-    const ready = desk.ready orelse return false;
-    const known = probe.publicKey(ready.certificate) orelse return false;
-    return probe.sameKey(known, shown);
+    if (desk.pending_pointer) |old| old.destroy();
+    desk.pending_pointer = pointer;
+    const hwnd = desk.hwnd;
+    desk.unlock();
+    if (hwnd) |h| _ = sys.PostMessageW(h, c.WM_TERMARCHY_DESKTOP_CURSOR, 0, 0);
 }
 
-/// A ligação acabou: a janela diz porquê (como o controlo o explica) e larga o controlo.
-fn disconnected(desk: *Desk, reason: i32) void {
-    var buf: [512]u8 = undefined;
-    var text: []const u8 = std.fmt.bufPrint(&buf, "Disconnected (reason {d}).", .{reason}) catch "Disconnected.";
-    if (desk.control) |control| describe: {
-        const extended = control.getInt(std.unicode.utf8ToUtf16LeStringLiteral("ExtendedDisconnectReason")) orelse 0;
-        var args = [_]VARIANT{ .{ .vt = 19, .value = .{ .i4 = reason } }, .{ .vt = 19, .value = .{ .i4 = extended } } }; // VT_UI4
-        var result: VARIANT = .empty();
-        if (control.invoke(std.unicode.utf8ToUtf16LeStringLiteral("GetErrorDescription"), DISPATCH_METHOD, &args, &result) < 0) break :describe;
-        defer _ = com.VariantClear(&result);
-        if (result.vt != com.VT_BSTR) break :describe;
-        const value = result.value.bstr orelse break :describe;
-        const wide = value[0..com.SysStringLen(value)];
-        const len = std.unicode.utf16LeToUtf8(&buf, wide[0..@min(wide.len, buf.len / 3)]) catch break :describe;
-        if (len > 0) text = buf[0..len];
-    }
-    desk.show(.ended, text);
-    if (desk.hwnd) |h| _ = sys.PostMessageW(h, c.WM_TERMARCHY_DESKTOP_ENDED, 0, 0);
+/// Um cursor do Windows com a imagem BGRA (com transparência) do servidor.
+fn makeCursor(bgra: [*]const u32, width: i32, height: i32, hot_x: i32, hot_y: i32) HCURSOR {
+    if (width <= 0 or height <= 0 or width > 384 or height > 384) return null;
+    const info: BITMAPINFOHEADER = .{ .biWidth = width, .biHeight = -height };
+    var bits: ?*anyopaque = null;
+    const color = CreateDIBSection(null, &info, 0, &bits, null, 0) orelse return null;
+    defer _ = sys.DeleteObject(color);
+    const count: usize = @intCast(width * height);
+    const dest: [*]u32 = @ptrCast(@alignCast(bits orelse return null));
+    @memcpy(dest[0..count], bgra[0..count]);
+    // A máscara fica toda a zeros: a transparência vem do alfa da imagem.
+    const mask = CreateBitmap(width, height, 1, 1, null) orelse return null;
+    defer _ = sys.DeleteObject(mask);
+    const icon: ICONINFO = .{
+        .fIcon = 0,
+        .xHotspot = @intCast(std.math.clamp(hot_x, 0, width - 1)),
+        .yHotspot = @intCast(std.math.clamp(hot_y, 0, height - 1)),
+        .hbmMask = mask,
+        .hbmColor = color,
+    };
+    return CreateIconIndirect(&icon);
 }
+
+// ---------------------------------------------------------------------------------------------
+// A janela (fio da interface).
 
 fn paint(desk: *Desk, hwnd: HWND) void {
     var ps: PAINTSTRUCT = undefined;
@@ -909,15 +687,18 @@ fn paint(desk: *Desk, hwnd: HWND) void {
     defer _ = sys.EndPaint(hwnd, &ps);
     var client: RECT = undefined;
     _ = sys.GetClientRect(hwnd, &client);
-    gdi.fillSolidRect(hdc, client, background);
     desk.lock();
     var text_buf: [512]u8 = undefined;
     const len = desk.message_len;
     @memcpy(text_buf[0..len], desk.message[0..len]);
     const stage = desk.stage;
     desk.unlock();
+
+    if (stage == .connected and paintFrame(desk, hdc, client)) return;
+
+    gdi.fillSolidRect(hdc, client, background);
     const text = if (len > 0) text_buf[0..len] else switch (stage) {
-        .connecting => "Connecting…",
+        .connecting, .connected => "Connecting…",
         else => "",
     };
     var wide: [512:0]u16 = undefined;
@@ -927,6 +708,154 @@ fn paint(desk: *Desk, hwnd: HWND) void {
     _ = sys.SetTextColor(hdc, text_color);
     var rect: RECT = .{ .left = client.left + 32, .top = @divTrunc(client.bottom, 2) - 40, .right = client.right - 32, .bottom = client.bottom };
     gdi.drawTextWz(hdc, wide[0..wlen :0], &rect, c.DT_CENTER | DT_WORDBREAK | c.DT_NOPREFIX);
+}
+
+/// O quadro tão grande quanto cabe, ao centro, com as proporções; falso se ainda não há quadro.
+fn paintFrame(desk: *Desk, hdc: win32.HDC, client: RECT) bool {
+    desk.frame_mutex.lockUncancelable(io());
+    defer desk.frame_mutex.unlock(io());
+    if (desk.frame_width <= 0 or desk.frame_height <= 0) return false;
+    const cw: f64 = @floatFromInt(@max(client.right, 1));
+    const ch: f64 = @floatFromInt(@max(client.bottom, 1));
+    const fw: f64 = @floatFromInt(desk.frame_width);
+    const fh: f64 = @floatFromInt(desk.frame_height);
+    const scale = @min(cw / fw, ch / fh);
+    const w: i32 = @intFromFloat(@round(fw * scale));
+    const h: i32 = @intFromFloat(@round(fh * scale));
+    const left = @divTrunc(client.right - w, 2);
+    const top = @divTrunc(client.bottom - h, 2);
+    desk.fit = .{ .left = left, .top = top, .right = left + w, .bottom = top + h };
+    if (top > 0) {
+        gdi.fillSolidRect(hdc, .{ .left = 0, .top = 0, .right = client.right, .bottom = top }, background);
+        gdi.fillSolidRect(hdc, .{ .left = 0, .top = top + h, .right = client.right, .bottom = client.bottom }, background);
+    }
+    if (left > 0) {
+        gdi.fillSolidRect(hdc, .{ .left = 0, .top = top, .right = left, .bottom = top + h }, background);
+        gdi.fillSolidRect(hdc, .{ .left = left + w, .top = top, .right = client.right, .bottom = top + h }, background);
+    }
+    const info: BITMAPINFOHEADER = .{ .biWidth = desk.frame_width, .biHeight = -desk.frame_height };
+    // Reduzido com média (o texto continua legível); ampliado, píxel a píxel.
+    _ = SetStretchBltMode(hdc, if (scale < 1) HALFTONE else COLORONCOLOR);
+    _ = StretchDIBits(hdc, left, top, w, h, 0, 0, desk.frame_width, desk.frame_height, desk.pixels.ptr, &info, 0, SRCCOPY);
+    return true;
+}
+
+/// Onde um ponto da janela fica no ambiente de trabalho do servidor.
+fn desktopPoint(desk: *Desk, x: i32, y: i32) [2]i32 {
+    desk.frame_mutex.lockUncancelable(io());
+    defer desk.frame_mutex.unlock(io());
+    const fit = desk.fit;
+    const w = fit.right - fit.left;
+    const h = fit.bottom - fit.top;
+    if (w <= 0 or h <= 0 or desk.frame_width <= 0) return .{ 0, 0 };
+    return .{
+        std.math.clamp(@divTrunc((x - fit.left) * desk.frame_width, w), 0, desk.frame_width - 1),
+        std.math.clamp(@divTrunc((y - fit.top) * desk.frame_height, h), 0, desk.frame_height - 1),
+    };
+}
+
+fn lparamPoint(lParam: LPARAM) [2]i32 {
+    const bits: usize = @bitCast(lParam);
+    return .{
+        @as(i16, @bitCast(@as(u16, @truncate(bits)))),
+        @as(i16, @bitCast(@as(u16, @truncate(bits >> 16)))),
+    };
+}
+
+fn button(desk: *Desk, hwnd: HWND, flag: u16, down: bool, lParam: LPARAM) void {
+    const p = desktopPoint(desk, lparamPoint(lParam)[0], lparamPoint(lParam)[1]);
+    if (down) {
+        if (desk.buttons == 0) _ = sys.SetCapture(hwnd);
+        desk.buttons |= flag;
+    } else {
+        desk.buttons &= ~flag;
+        if (desk.buttons == 0) _ = sys.ReleaseCapture();
+    }
+    desk.mouse(flag | (if (down) PTR_FLAGS_DOWN else 0), p[0], p[1]);
+}
+
+/// A roda: o RDP leva o passo em complemento para dois de 9 bits.
+fn wheel(desk: *Desk, flag: u16, wParam: WPARAM) void {
+    const delta: i16 = @bitCast(@as(u16, @truncate(wParam >> 16)));
+    const step: i16 = std.math.clamp(delta, -255, 255);
+    const bits: u16 = @as(u16, @bitCast(step)) & 0x01FF;
+    const p = desktopPoint(desk, desk.last_x, desk.last_y);
+    desk.mouse(flag | bits, p[0], p[1]);
+}
+
+/// O scancode RDP de uma tecla (o código, com 0x100 numa tecla estendida).
+fn scancodeOf(lParam: LPARAM) u32 {
+    const bits: usize = @bitCast(lParam);
+    const code: u32 = @intCast((bits >> 16) & 0xFF);
+    const extended = (bits >> 24) & 1 != 0;
+    if (code == SCANCODE_NUMLOCK) return code;
+    return code | (if (extended) @as(u32, 0x100) else 0);
+}
+
+/// O Ctrl esquerdo que o Windows manda antes do AltGr (Alt direito) não é uma tecla: o servidor,
+/// que tem o seu próprio AltGr, veria Ctrl+AltGr.
+fn isAltGrCtrl(hwnd: HWND, wParam: WPARAM, lParam: LPARAM) bool {
+    if (wParam != c.VK_CONTROL or scancodeOf(lParam) != 0x1D) return false;
+    var next: sys.MSG = undefined;
+    if (sys.PeekMessageW(&next, hwnd, 0, 0, c.PM_NOREMOVE) == 0) return false;
+    const is_key = next.message == c.WM_KEYDOWN or next.message == c.WM_SYSKEYDOWN;
+    return is_key and next.wParam == c.VK_MENU and scancodeOf(next.lParam) == 0x138 and next.time == @as(u32, @bitCast(sys.GetMessageTime()));
+}
+
+fn keyMessage(desk: *Desk, hwnd: HWND, down: bool, wParam: WPARAM, lParam: LPARAM) void {
+    const scancode = scancodeOf(lParam);
+    if (scancode == 0) return;
+    if (down and isAltGrCtrl(hwnd, wParam, lParam)) {
+        desk.skipped_altgr_ctrl = true;
+        return;
+    }
+    if (!down and scancode == 0x1D and desk.skipped_altgr_ctrl) {
+        desk.skipped_altgr_ctrl = false;
+        return;
+    }
+    desk.key(down, scancode);
+}
+
+/// A janela perdeu o foco: as teclas que ficaram premidas (o Alt de um Alt+Tab) largam-se no
+/// servidor, e os botões do rato também.
+fn releaseAll(desk: *Desk) void {
+    var it = desk.pressed.iterator(.{});
+    while (it.next()) |scancode| desk.key(false, @intCast(scancode));
+    desk.pressed = .empty;
+    desk.skipped_altgr_ctrl = false;
+    const p = desktopPoint(desk, desk.last_x, desk.last_y);
+    inline for (.{ PTR_FLAGS_BUTTON1, PTR_FLAGS_BUTTON2, PTR_FLAGS_BUTTON3 }) |flag| {
+        if (desk.buttons & flag != 0) desk.mouse(flag, p[0], p[1]);
+    }
+    if (desk.buttons != 0) _ = sys.ReleaseCapture();
+    desk.buttons = 0;
+}
+
+/// Aplica o ponteiro que o servidor pediu.
+fn applyPointer(desk: *Desk, hwnd: HWND) void {
+    desk.lock();
+    const pending = desk.pending_pointer;
+    desk.pending_pointer = null;
+    desk.unlock();
+    const pointer = pending orelse return;
+    desk.pointer.destroy();
+    desk.pointer = pointer;
+    // Se o rato está na janela, muda já.
+    var point: win32.POINT = undefined;
+    if (sys.GetCursorPos(&point) == 0) return;
+    if (sys.WindowFromPoint(point) != hwnd) return;
+    _ = sys.ScreenToClient(hwnd, &point);
+    var client: RECT = undefined;
+    _ = sys.GetClientRect(hwnd, &client);
+    if (point.x >= 0 and point.y >= 0 and point.x < client.right and point.y < client.bottom) showPointer(desk);
+}
+
+fn showPointer(desk: *Desk) void {
+    _ = sys.SetCursor(switch (desk.pointer) {
+        .default => sys.LoadCursorW(null, c.IDC_ARROW),
+        .hidden => null,
+        .custom => |cursor| cursor,
+    });
 }
 
 fn deskOf(hwnd: HWND) ?*Desk {
@@ -943,64 +872,58 @@ fn deskProc(hwnd: HWND, msg: u32, wParam: WPARAM, lParam: LPARAM) callconv(.wina
     }
     const desk = deskOf(hwnd) orelse return sys.DefWindowProcW(hwnd, msg, wParam, lParam);
     switch (msg) {
-        c.WM_PAINT => {
-            paint(desk, hwnd);
-            return 0;
-        },
+        c.WM_PAINT => paint(desk, hwnd),
         c.WM_ERASEBKGND => return 1,
-        c.WM_SIZE => {
-            if (desk.ax) |ax| {
-                var client: RECT = undefined;
-                _ = sys.GetClientRect(hwnd, &client);
-                _ = sys.MoveWindow(ax, 0, 0, client.right, client.bottom, 1);
-            }
-            _ = sys.InvalidateRect(hwnd, null, 0);
-            return 0;
+        c.WM_SIZE => _ = sys.InvalidateRect(hwnd, null, 0),
+        c.WM_SETCURSOR => {
+            if (@as(u16, @truncate(@as(usize, @bitCast(lParam)))) != c.HTCLIENT) return sys.DefWindowProcW(hwnd, msg, wParam, lParam);
+            showPointer(desk);
+            return 1;
         },
-        c.WM_SETFOCUS => {
-            if (desk.ax) |ax| _ = sys.SetFocus(ax);
-            return 0;
+        c.WM_TERMARCHY_DESKTOP_CURSOR => applyPointer(desk, hwnd),
+        c.WM_MOUSEMOVE => {
+            const p = lparamPoint(lParam);
+            if (p[0] == desk.last_x and p[1] == desk.last_y) return 0;
+            desk.last_x = p[0];
+            desk.last_y = p[1];
+            const d = desktopPoint(desk, p[0], p[1]);
+            desk.mouse(PTR_FLAGS_MOVE, d[0], d[1]);
         },
-        c.WM_TERMARCHY_DESKTOP_READY => {
-            if (desk.ax == null) startControl(desk, hwnd);
-            if (desk.ax != null and desk.stage == .ended) dropControl(desk);
-            _ = sys.InvalidateRect(hwnd, null, 0);
-            return 0;
-        },
-        c.WM_TERMARCHY_DESKTOP_ENDED => {
-            dropControl(desk);
-            _ = sys.InvalidateRect(hwnd, null, 0);
-            return 0;
-        },
-        c.WM_CLOSE => {
-            if (desk.control) |control| _ = control.invoke(std.unicode.utf8ToUtf16LeStringLiteral("Disconnect"), DISPATCH_METHOD, &.{}, null);
-            _ = sys.DestroyWindow(hwnd);
-            return 0;
-        },
+        c.WM_LBUTTONDOWN => button(desk, hwnd, PTR_FLAGS_BUTTON1, true, lParam),
+        c.WM_LBUTTONUP => button(desk, hwnd, PTR_FLAGS_BUTTON1, false, lParam),
+        c.WM_RBUTTONDOWN => button(desk, hwnd, PTR_FLAGS_BUTTON2, true, lParam),
+        c.WM_RBUTTONUP => button(desk, hwnd, PTR_FLAGS_BUTTON2, false, lParam),
+        c.WM_MBUTTONDOWN => button(desk, hwnd, PTR_FLAGS_BUTTON3, true, lParam),
+        c.WM_MBUTTONUP => button(desk, hwnd, PTR_FLAGS_BUTTON3, false, lParam),
+        c.WM_MOUSEWHEEL => wheel(desk, PTR_FLAGS_WHEEL, wParam),
+        c.WM_MOUSEHWHEEL => wheel(desk, PTR_FLAGS_HWHEEL, wParam),
+        // Todas as teclas vão para o servidor, Alt incluído (sem o menu da janela).
+        c.WM_KEYDOWN, c.WM_SYSKEYDOWN => keyMessage(desk, hwnd, true, wParam, lParam),
+        c.WM_KEYUP, c.WM_SYSKEYUP => keyMessage(desk, hwnd, false, wParam, lParam),
+        c.WM_CHAR, c.WM_SYSCHAR => {},
+        c.WM_KILLFOCUS => releaseAll(desk),
+        c.WM_CLOSE => _ = sys.DestroyWindow(hwnd),
         c.WM_DESTROY => {
-            dropControl(desk);
             _ = sys.SetWindowLongPtrW(hwnd, c.GWLP_USERDATA, 0);
             if (current == desk) current = null;
+            desk.pointer.destroy();
+            desk.pointer = .default;
             desk.lock();
             desk.hwnd = null;
             desk.closing = true;
-            // O fio de trabalho pode estar à espera de um canal: fecha-o, para ele seguir. Com o
-            // trinco, porque é com ele que o fio de trabalho larga o canal.
+            // O fio de trabalho pode estar à espera de um canal ou a correr a ligação: acaba-os,
+            // para ele seguir. Com o trinco, porque é com ele que o fio de trabalho os larga.
             if (desk.active) |stream| stream.close();
+            if (desk.handle) |h| desk.lib.stop(h);
             desk.unlock();
             desk.changed.broadcast(io());
             desk.release();
-            return 0;
         },
         else => return sys.DefWindowProcW(hwnd, msg, wParam, lParam),
     }
+    return 0;
 }
 
 test {
-    _ = probe;
-}
-
-comptime {
-    // O `Sink` é um objeto COM: o ponteiro para a tabela tem de ser o primeiro campo.
-    if (@offsetOf(Sink, "vtbl") != 0) @compileError("Sink.vtbl must come first");
+    _ = offer_mod;
 }

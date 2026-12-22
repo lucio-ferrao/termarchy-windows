@@ -126,7 +126,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.arm64_build == 'true'
     runs-on: windows-11-arm
-    timeout-minutes: 60
+    timeout-minutes: 150
     # Termarchy: to publish the release.
     permissions:
       contents: write
@@ -186,6 +186,36 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-${{ runner.arch }}-zig-0.17.1-build-local-
 
+      # Termarchy: termarchy-rdp.dll, the Desktop window's RDP client (FreeRDP, OpenSSL and
+      # FFmpeg, pkg/termarchy-rdp/build.ps1). The finished DLLs are cached by the sources that
+      # make them, and the vcpkg packages by the manifest, so a push that changes neither
+      # skips the whole step.
+      - name: Cache termarchy-rdp.dll
+        id: rdp-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ github.workspace }}\rdp-out
+          key: ${{ runner.os }}-${{ runner.arch }}-termarchy-rdp-${{ hashFiles('pkg/termarchy-rdp/**') }}
+
+      - name: Cache the vcpkg packages
+        if: steps.rdp-cache.outputs.cache-hit != 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: C:\trdp-vcpkg-cache
+          key: ${{ runner.os }}-${{ runner.arch }}-termarchy-rdp-vcpkg-${{ hashFiles('pkg/termarchy-rdp/vcpkg.json', 'pkg/termarchy-rdp/*.cmake') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-termarchy-rdp-vcpkg-
+
+      - name: Build termarchy-rdp.dll
+        if: steps.rdp-cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        timeout-minutes: 90
+        env:
+          VCPKG_BINARY_SOURCES: clear;files,C:\trdp-vcpkg-cache,readwrite
+        run: |
+          New-Item -ItemType Directory -Force -Path C:\trdp-vcpkg-cache | Out-Null
+          ./pkg/termarchy-rdp/build.ps1 -OutDir "$env:GITHUB_WORKSPACE\rdp-out" -WorkDir C:\trdp
+
       - name: Build and package ARM64 binaries
         shell: pwsh
         timeout-minutes: 45
@@ -233,6 +263,15 @@ jobs:
           $themesText = & $portableCommand +list-themes | Out-String
           if ($themesText -notmatch "0x96f") {
             throw "Packaged ARM64 +list-themes did not find packaged resources."
+          }
+
+      - name: Add termarchy-rdp.dll to the portable folder
+        shell: pwsh
+        run: |
+          $portableRoot = Join-Path $PWD "dist/artifacts/noctty-$env:NOCTTY_CI_VERSION-windows-arm64/noctty"
+          Copy-Item -Recurse -Force -Path "$env:GITHUB_WORKSPACE\rdp-out\*" -Destination $portableRoot
+          if (-not (Test-Path -LiteralPath (Join-Path $portableRoot "termarchy-rdp.dll"))) {
+            throw "termarchy-rdp.dll is missing from the portable folder."
           }
 
       # Termarchy for Windows: the portable folder, to install on the Surface.
