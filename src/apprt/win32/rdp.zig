@@ -16,6 +16,10 @@
 //! O fio de trabalho corre a ligação; cada quadro é copiado para a janela, que o desenha reduzido
 //! a caber nela. O rato e o teclado (por scancodes) vão do fio da interface para o servidor.
 //!
+//! Se o comando disser os monitores do servidor, a janela mostra um de cada vez: uma barra em cima
+//! tem um botão por monitor, da esquerda para a direita, e começa no principal. O quadro continua
+//! a ser o ambiente de trabalho inteiro; só se desenha a parte desse monitor, e o rato vai para lá.
+//!
 //! Ao fechar a janela, a ligação e o túnel acabam e o servidor recebe `<comando> stop`.
 
 const std = @import("std");
@@ -50,6 +54,13 @@ pub const label = "Desktop";
 
 const background: u32 = 0x00251818; // o #181825 da coluna, como COLORREF
 const text_color: u32 = 0x00b29993;
+const button_selected: u32 = 0x00473a36; // o #363a47 de uma linha escolhida
+const text_selected: u32 = 0x00f4d6cd;
+
+/// A barra dos monitores e os seus botões, em píxeis a 96 ppp.
+const bar_height_96: i32 = 32;
+const button_width_96: i32 = 96;
+const button_gap_96: i32 = 4;
 
 const WS_OVERLAPPEDWINDOW: u32 = 0x00CF0000;
 const DT_WORDBREAK: u32 = 0x00000010;
@@ -207,8 +218,17 @@ const Desk = struct {
     frame_height: i32 = 0,
     /// Onde a janela desenhou o quadro da última vez.
     fit: RECT = .{ .left = 0, .top = 0, .right = 0, .bottom = 0 },
+    /// A parte do quadro que a janela desenhou da última vez (o monitor escolhido).
+    view: RECT = .{ .left = 0, .top = 0, .right = 0, .bottom = 0 },
+    /// Os monitores do servidor (vazio se o comando não os disse) e o que a janela mostra.
+    monitors: [offer_mod.max_monitors]offer_mod.Monitor = undefined,
+    monitor_count: usize = 0,
+    selected: usize = 0,
 
     // Só do fio da interface.
+    /// A fonte da barra e os ppp para que foi feita.
+    font: ?*anyopaque = null,
+    font_dpi: u32 = 0,
     pointer: Pointer = .default,
     buttons: u16 = 0,
     last_x: i32 = 0,
@@ -428,6 +448,14 @@ fn prepare(desk: *Desk, listener: *?*std.Io.net.Server, asked: *bool) !void {
             return;
         },
     };
+    desk.frame_mutex.lockUncancelable(io());
+    desk.monitors = offer.monitors;
+    desk.monitor_count = if (offer.monitor_count >= 2) offer.monitor_count else 0;
+    desk.selected = 0;
+    for (offer.monitors[0..offer.monitor_count], 0..) |m, i| {
+        if (m.primary) desk.selected = i;
+    }
+    desk.frame_mutex.unlock(io());
 
     // 2. O túnel: uma porta livre de 127.0.0.1 deste PC, cada cliente num canal até ao servidor.
     const address = try std.Io.net.IpAddress.parse("127.0.0.1", 0);
@@ -614,6 +642,7 @@ fn onFrame(user: ?*anyopaque, pixels: [*]const u8, stride: u32, width: i32, heig
     }
     // O retângulo na janela, com a margem de um píxel que a redução espalha.
     const fit = desk.fit;
+    const view = desk.view;
     desk.frame_mutex.unlock(io());
     desk.lock();
     const hwnd = desk.hwnd;
@@ -621,15 +650,23 @@ fn onFrame(user: ?*anyopaque, pixels: [*]const u8, stride: u32, width: i32, heig
     const target = hwnd orelse return;
     const fw = fit.right - fit.left;
     const fh = fit.bottom - fit.top;
-    if (fw <= 0 or fh <= 0) {
+    const vw = view.right - view.left;
+    const vh = view.bottom - view.top;
+    if (fw <= 0 or fh <= 0 or vw <= 0 or vh <= 0) {
         _ = sys.InvalidateRect(target, null, 0);
         return;
     }
+    // Só o que muda no monitor que a janela mostra.
+    const left = @max(dirty.left, view.left) - view.left;
+    const top = @max(dirty.top, view.top) - view.top;
+    const right = @min(dirty.right, view.right) - view.left;
+    const bottom = @min(dirty.bottom, view.bottom) - view.top;
+    if (right <= left or bottom <= top) return;
     const rect: RECT = .{
-        .left = fit.left + @divTrunc(dirty.left * fw, width) - 2,
-        .top = fit.top + @divTrunc(dirty.top * fh, height) - 2,
-        .right = fit.left + @divTrunc(dirty.right * fw + width - 1, width) + 2,
-        .bottom = fit.top + @divTrunc(dirty.bottom * fh + height - 1, height) + 2,
+        .left = fit.left + @divTrunc(left * fw, vw) - 2,
+        .top = fit.top + @divTrunc(top * fh, vh) - 2,
+        .right = fit.left + @divTrunc(right * fw + vw - 1, vw) + 2,
+        .bottom = fit.top + @divTrunc(bottom * fh + vh - 1, vh) + 2,
     };
     _ = sys.InvalidateRect(target, &rect, 0);
 }
@@ -694,7 +731,15 @@ fn paint(desk: *Desk, hwnd: HWND) void {
     const stage = desk.stage;
     desk.unlock();
 
-    if (stage == .connected and paintFrame(desk, hdc, client)) return;
+    if (stage == .connected) {
+        const bar = barHeight(desk, hwnd);
+        var area = client;
+        area.top = @min(bar, client.bottom);
+        if (paintFrame(desk, hdc, area)) {
+            if (bar > 0) paintBar(desk, hwnd, hdc, client);
+            return;
+        }
+    }
 
     gdi.fillSolidRect(hdc, client, background);
     const text = if (len > 0) text_buf[0..len] else switch (stage) {
@@ -710,34 +755,132 @@ fn paint(desk: *Desk, hwnd: HWND) void {
     gdi.drawTextWz(hdc, wide[0..wlen :0], &rect, c.DT_CENTER | DT_WORDBREAK | c.DT_NOPREFIX);
 }
 
-/// O quadro tão grande quanto cabe, ao centro, com as proporções; falso se ainda não há quadro.
-fn paintFrame(desk: *Desk, hdc: win32.HDC, client: RECT) bool {
+/// A parte do monitor escolhido tão grande quanto cabe em `area`, ao centro, com as proporções;
+/// falso se ainda não há quadro.
+fn paintFrame(desk: *Desk, hdc: win32.HDC, area: RECT) bool {
     desk.frame_mutex.lockUncancelable(io());
     defer desk.frame_mutex.unlock(io());
     if (desk.frame_width <= 0 or desk.frame_height <= 0) return false;
-    const cw: f64 = @floatFromInt(@max(client.right, 1));
-    const ch: f64 = @floatFromInt(@max(client.bottom, 1));
-    const fw: f64 = @floatFromInt(desk.frame_width);
-    const fh: f64 = @floatFromInt(desk.frame_height);
-    const scale = @min(cw / fw, ch / fh);
-    const w: i32 = @intFromFloat(@round(fw * scale));
-    const h: i32 = @intFromFloat(@round(fh * scale));
-    const left = @divTrunc(client.right - w, 2);
-    const top = @divTrunc(client.bottom - h, 2);
+    const r = offer_mod.monitorView(desk.monitors[0..desk.monitor_count], desk.selected, desk.frame_width, desk.frame_height);
+    const view: RECT = .{ .left = r.left, .top = r.top, .right = r.right, .bottom = r.bottom };
+    desk.view = view;
+    const vw_i = view.right - view.left;
+    const vh_i = view.bottom - view.top;
+    const aw = area.right - area.left;
+    const ah = area.bottom - area.top;
+    const cw: f64 = @floatFromInt(@max(aw, 1));
+    const ch: f64 = @floatFromInt(@max(ah, 1));
+    const vw: f64 = @floatFromInt(vw_i);
+    const vh: f64 = @floatFromInt(vh_i);
+    const scale = @min(cw / vw, ch / vh);
+    const w: i32 = @intFromFloat(@round(vw * scale));
+    const h: i32 = @intFromFloat(@round(vh * scale));
+    const left = area.left + @divTrunc(aw - w, 2);
+    const top = area.top + @divTrunc(ah - h, 2);
     desk.fit = .{ .left = left, .top = top, .right = left + w, .bottom = top + h };
-    if (top > 0) {
-        gdi.fillSolidRect(hdc, .{ .left = 0, .top = 0, .right = client.right, .bottom = top }, background);
-        gdi.fillSolidRect(hdc, .{ .left = 0, .top = top + h, .right = client.right, .bottom = client.bottom }, background);
+    if (top > area.top) {
+        gdi.fillSolidRect(hdc, .{ .left = area.left, .top = area.top, .right = area.right, .bottom = top }, background);
+        gdi.fillSolidRect(hdc, .{ .left = area.left, .top = top + h, .right = area.right, .bottom = area.bottom }, background);
     }
-    if (left > 0) {
-        gdi.fillSolidRect(hdc, .{ .left = 0, .top = top, .right = left, .bottom = top + h }, background);
-        gdi.fillSolidRect(hdc, .{ .left = left + w, .top = top, .right = client.right, .bottom = top + h }, background);
+    if (left > area.left) {
+        gdi.fillSolidRect(hdc, .{ .left = area.left, .top = top, .right = left, .bottom = top + h }, background);
+        gdi.fillSolidRect(hdc, .{ .left = left + w, .top = top, .right = area.right, .bottom = top + h }, background);
     }
-    const info: BITMAPINFOHEADER = .{ .biWidth = desk.frame_width, .biHeight = -desk.frame_height };
+    // A primeira linha do monitor passa no ponteiro e não no ySrc, que num DIB de cima para baixo
+    // o StretchDIBits não lê sempre a contar de cima.
+    const row_bytes: usize = 4 * @as(usize, @intCast(desk.frame_width));
+    const first = desk.pixels.ptr + @as(usize, @intCast(view.top)) * row_bytes;
+    const info: BITMAPINFOHEADER = .{ .biWidth = desk.frame_width, .biHeight = -vh_i };
     // Reduzido com média (o texto continua legível); ampliado, píxel a píxel.
     _ = SetStretchBltMode(hdc, if (scale < 1) HALFTONE else COLORONCOLOR);
-    _ = StretchDIBits(hdc, left, top, w, h, 0, 0, desk.frame_width, desk.frame_height, desk.pixels.ptr, &info, 0, SRCCOPY);
+    _ = StretchDIBits(hdc, left, top, w, h, view.left, 0, vw_i, vh_i, first, &info, 0, SRCCOPY);
     return true;
+}
+
+fn scaled(base: i32, dpi: u32) i32 {
+    return @divTrunc(base * @as(i32, @intCast(dpi)), 96);
+}
+
+/// A altura da barra dos monitores; 0 sem monitores para escolher.
+fn barHeight(desk: *Desk, hwnd: HWND) i32 {
+    desk.frame_mutex.lockUncancelable(io());
+    const count = desk.monitor_count;
+    desk.frame_mutex.unlock(io());
+    if (count < 2) return 0;
+    return scaled(bar_height_96, sys.GetDpiForWindow(hwnd));
+}
+
+/// O botão do monitor `index` na barra.
+fn barButton(index: usize, dpi: u32) RECT {
+    const gap = scaled(button_gap_96, dpi);
+    const width = scaled(button_width_96, dpi);
+    const left = gap + @as(i32, @intCast(index)) * (width + gap);
+    return .{ .left = left, .top = gap, .right = left + width, .bottom = scaled(bar_height_96, dpi) - gap };
+}
+
+/// A fonte das mensagens do Windows, ao tamanho da barra.
+fn barFont(desk: *Desk, dpi: u32) ?*anyopaque {
+    if (desk.font != null and desk.font_dpi == dpi) return desk.font;
+    if (desk.font) |old| _ = sys.DeleteObject(old);
+    desk.font = null;
+    var ncm: sys.NONCLIENTMETRICSW = undefined;
+    ncm.cbSize = @sizeOf(sys.NONCLIENTMETRICSW);
+    if (sys.SystemParametersInfoW(c.SPI_GETNONCLIENTMETRICS, @sizeOf(sys.NONCLIENTMETRICSW), @ptrCast(&ncm), 0) == 0) return null;
+    var lf = ncm.lfMessageFont;
+    lf.lfHeight = -scaled(14, dpi);
+    lf.lfQuality = c.CLEARTYPE_QUALITY;
+    desk.font = sys.CreateFontIndirectW(&lf);
+    desk.font_dpi = dpi;
+    return desk.font;
+}
+
+fn paintBar(desk: *Desk, hwnd: HWND, hdc: win32.HDC, client: RECT) void {
+    const dpi = sys.GetDpiForWindow(hwnd);
+    desk.frame_mutex.lockUncancelable(io());
+    const count = desk.monitor_count;
+    const selected = desk.selected;
+    desk.frame_mutex.unlock(io());
+    gdi.fillSolidRect(hdc, .{ .left = 0, .top = 0, .right = client.right, .bottom = scaled(bar_height_96, dpi) }, background);
+    const font = barFont(desk, dpi);
+    const old_font = if (font) |f| sys.SelectObject(hdc, f) else null;
+    defer if (font != null) {
+        _ = sys.SelectObject(hdc, old_font);
+    };
+    _ = sys.SetBkMode(hdc, c.TRANSPARENT);
+    for (0..count) |i| {
+        var rect = barButton(i, dpi);
+        const chosen = i == selected;
+        if (chosen) gdi.drawRoundedRect(hdc, rect, button_selected, button_selected, scaled(6, dpi));
+        _ = sys.SetTextColor(hdc, if (chosen) text_selected else text_color);
+        var name_buf: [8]u8 = undefined;
+        const name = offer_mod.monitorLabel(i, count, &name_buf);
+        var wide: [16:0]u16 = undefined;
+        const wlen = std.unicode.utf8ToUtf16Le(wide[0 .. wide.len - 1], name) catch 0;
+        wide[wlen] = 0;
+        gdi.drawTextWz(hdc, wide[0..wlen :0], &rect, c.DT_CENTER | c.DT_VCENTER | c.DT_SINGLELINE | c.DT_NOPREFIX);
+    }
+}
+
+/// O monitor cujo botão está em (`x`, `y`), se há um.
+fn barHit(desk: *Desk, hwnd: HWND, x: i32, y: i32) ?usize {
+    desk.frame_mutex.lockUncancelable(io());
+    const count = desk.monitor_count;
+    desk.frame_mutex.unlock(io());
+    const dpi = sys.GetDpiForWindow(hwnd);
+    for (0..count) |i| {
+        const r = barButton(i, dpi);
+        if (x >= r.left and x < r.right and y >= r.top and y < r.bottom) return i;
+    }
+    return null;
+}
+
+/// Passa a mostrar o monitor `index`.
+fn selectMonitor(desk: *Desk, hwnd: HWND, index: usize) void {
+    desk.frame_mutex.lockUncancelable(io());
+    const changed = index < desk.monitor_count and index != desk.selected;
+    if (changed) desk.selected = index;
+    desk.frame_mutex.unlock(io());
+    if (changed) _ = sys.InvalidateRect(hwnd, null, 0);
 }
 
 /// Onde um ponto da janela fica no ambiente de trabalho do servidor.
@@ -745,12 +888,15 @@ fn desktopPoint(desk: *Desk, x: i32, y: i32) [2]i32 {
     desk.frame_mutex.lockUncancelable(io());
     defer desk.frame_mutex.unlock(io());
     const fit = desk.fit;
+    const view = desk.view;
     const w = fit.right - fit.left;
     const h = fit.bottom - fit.top;
-    if (w <= 0 or h <= 0 or desk.frame_width <= 0) return .{ 0, 0 };
+    const vw = view.right - view.left;
+    const vh = view.bottom - view.top;
+    if (w <= 0 or h <= 0 or vw <= 0 or vh <= 0) return .{ 0, 0 };
     return .{
-        std.math.clamp(@divTrunc((x - fit.left) * desk.frame_width, w), 0, desk.frame_width - 1),
-        std.math.clamp(@divTrunc((y - fit.top) * desk.frame_height, h), 0, desk.frame_height - 1),
+        view.left + std.math.clamp(@divTrunc((x - fit.left) * vw, w), 0, vw - 1),
+        view.top + std.math.clamp(@divTrunc((y - fit.top) * vh, h), 0, vh - 1),
     };
 }
 
@@ -763,7 +909,15 @@ fn lparamPoint(lParam: LPARAM) [2]i32 {
 }
 
 fn button(desk: *Desk, hwnd: HWND, flag: u16, down: bool, lParam: LPARAM) void {
-    const p = desktopPoint(desk, lparamPoint(lParam)[0], lparamPoint(lParam)[1]);
+    const at = lparamPoint(lParam);
+    if (down and desk.buttons == 0 and at[1] < barHeight(desk, hwnd)) {
+        // Na barra: o botão escolhe o monitor e não vai para o servidor.
+        if (flag == PTR_FLAGS_BUTTON1) if (barHit(desk, hwnd, at[0], at[1])) |index| selectMonitor(desk, hwnd, index);
+        return;
+    }
+    // O largar de um clique que não foi para o servidor (o da barra) também não vai.
+    if (!down and desk.buttons & flag == 0) return;
+    const p = desktopPoint(desk, at[0], at[1]);
     if (down) {
         if (desk.buttons == 0) _ = sys.SetCapture(hwnd);
         desk.buttons |= flag;
@@ -886,6 +1040,8 @@ fn deskProc(hwnd: HWND, msg: u32, wParam: WPARAM, lParam: LPARAM) callconv(.wina
             if (p[0] == desk.last_x and p[1] == desk.last_y) return 0;
             desk.last_x = p[0];
             desk.last_y = p[1];
+            // Sobre a barra o rato fica onde estava no servidor, salvo a arrastar.
+            if (desk.buttons == 0 and p[1] < barHeight(desk, hwnd)) return 0;
             const d = desktopPoint(desk, p[0], p[1]);
             desk.mouse(PTR_FLAGS_MOVE, d[0], d[1]);
         },
@@ -908,6 +1064,8 @@ fn deskProc(hwnd: HWND, msg: u32, wParam: WPARAM, lParam: LPARAM) callconv(.wina
             if (current == desk) current = null;
             desk.pointer.destroy();
             desk.pointer = .default;
+            if (desk.font) |font| _ = sys.DeleteObject(font);
+            desk.font = null;
             desk.lock();
             desk.hwnd = null;
             desk.closing = true;
